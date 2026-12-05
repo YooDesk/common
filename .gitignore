@@ -1,4 +1,11 @@
 node_modules/
+/.ci-cache/
+/.ci-tmp/
+/.codegraph/
+.venv/
+.env
+.env.*
+!.env.example
 dist/
 artifacts/
 __pycache__/
