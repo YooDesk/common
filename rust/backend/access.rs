@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
 use crate::json::{codes, ApiError, ErrorDetails};
+#[path = "access/invitations.rs"]
 mod invitations;
 
 /// 本地访问口令的最小长度，配置读取与认证初始化保持一致。
