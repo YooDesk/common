@@ -1079,14 +1079,6 @@ pub fn require_exact_origin(origin: Option<&str>, expected: &str) -> Result<(), 
     }
 }
 
-/// 把鉴权失败映射为带 `WWW-Authenticate` 语义的字段细节（便于前端区分）。
-pub fn auth_details(hint: &str) -> ErrorDetails {
-    ErrorDetails {
-        hint: Some(hint.to_string()),
-        ..Default::default()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -35,7 +35,7 @@ window.createDeskChat = function ({request,api,state}) {
     if(!valid(current)||sending||!text.trim())return;
     if(new TextEncoder().encode(text).length>4096){el('chat-error').textContent='消息最多 4096 字节';return;}
     sending=true;el('chat-send').disabled=true;
-    try{const data=await request('POST',`${api}/sessions/${session}/endpoint/`,{action:'chat.send',message_id:crypto.randomUUID(),text},controller.signal);if(!valid(current))return;if(el('chat-input').value===text)el('chat-input').value='';el('chat-error').textContent='';await poll(current);}
+    try{await request('POST',`${api}/sessions/${session}/endpoint/`,{action:'chat.send',message_id:crypto.randomUUID(),text},controller.signal);if(!valid(current))return;if(el('chat-input').value===text)el('chat-input').value='';el('chat-error').textContent='';await poll(current);}
     catch(error){if(valid(current)&&error.name!=='AbortError')el('chat-error').textContent=error.message;}
     finally{if(current===generation){sending=false;el('chat-send').disabled=false;}}
   });

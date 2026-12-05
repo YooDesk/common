@@ -21,14 +21,14 @@
     return connectorAccess && device ? productId + ':desk-refresh:' + device : null;
   }
   function clearRefreshProof() {
-    try { var key = refreshProofKey(); if (key) { sessionStorage.removeItem(key); } } catch (_) {}
+    try { var key = refreshProofKey(); if (key) { sessionStorage.removeItem(key); } } catch {}
   }
   function readRefreshProof() {
     try {
       var key = refreshProofKey();
       var saved = key && JSON.parse(sessionStorage.getItem(key) || 'null');
       if (saved && saved.expires > Date.now() && typeof saved.proof === 'string' && saved.proof.startsWith('r1.')) { return saved.proof; }
-    } catch (_) {}
+    } catch {}
     clearRefreshProof();
     return '';
   }
@@ -36,7 +36,7 @@
     if (!connectorAccess || typeof info.refresh_proof !== 'string') { return; }
     var expires = Number(info.refresh_proof.split('.')[1]) * 1000;
     if (!Number.isFinite(expires) || expires <= Date.now()) { return; }
-    try { var key = refreshProofKey(); if (key) { sessionStorage.setItem(key, JSON.stringify({proof: info.refresh_proof, expires: expires})); } } catch (_) {}
+    try { var key = refreshProofKey(); if (key) { sessionStorage.setItem(key, JSON.stringify({proof: info.refresh_proof, expires: expires})); } } catch {}
   }
   var transportReady = connectorAccess ? import('/' + productId + '/transport/viewer.js').then(function (module) {
     return module.attachViewer(productId).then(function (state) {
@@ -615,7 +615,7 @@
         setStatus('重连失败', 'failed');
         return;
       }
-    } catch (_) { return; }
+    } catch { return; }
     transportRecoveryAttempts = attempts;
     transportRecoveryPending = true;
     clearTimeout(reconnectTimer);
@@ -629,7 +629,7 @@
     transportRecoveryTimer = setTimeout(async function () {
       if (!transportRecoveryPending || transportRecoveryNavigating || !navigator.onLine) { return; }
       try { sessionStorage.setItem(transportRecoveryKey, String(transportRecoveryAttempts + 1)); }
-      catch (_) { stopViewerTransportRecovery(); return; }
+      catch { stopViewerTransportRecovery(); return; }
       transportRecoveryNavigating = true;
       try {
         if (viewerRecoveryTransport) {
@@ -670,7 +670,7 @@
           setStatus('访问已失效', 'failed');
           return;
         }
-      } catch (_) {
+      } catch {
         if (!transportRecoveryPending) { return; }
       }
       stopViewerTransportRecovery();
@@ -791,7 +791,7 @@
       return await Promise.race([
         Promise.all([['av1', 'av01.0.08M.08'], ['hevc', 'hev1.1.6.L120.B0'], ['h264', 'avc1.42E01F']].map(async function (candidate) {
           try { return (await support.call(window.VideoDecoder, {codec: candidate[1]})).supported ? candidate[0] : null; }
-          catch (_) { return null; }
+          catch { return null; }
         })).then(function (formats) { return formats.filter(Boolean); }),
         new Promise(function (resolve) { timer = setTimeout(function () { resolve(null); }, 2000); })
       ]);
@@ -867,7 +867,7 @@
     socket.onmessage = function (event) {
       if (state.events !== socket || generation !== connectionGeneration) { return; }
       var data;
-      try { data = JSON.parse(event.data); } catch (e) { return; }
+      try { data = JSON.parse(event.data); } catch { return; }
       if (data.type === 'pong') { observePong(data); return; }
       if (data.type === 'session.closed' || (data.type === 'session.state' && ['closed', 'failed'].includes((data.payload || {}).state))) { restartConnection(true, 'session_closed'); }
     };
@@ -945,7 +945,7 @@
       if (state.stream !== ws || generation !== connectionGeneration) { return; }
       if (typeof event.data === 'string') {
         var control;
-        try { control = JSON.parse(event.data); } catch (error) { say('无效的视频控制消息', true); return; }
+        try { control = JSON.parse(event.data); } catch { say('无效的视频控制消息', true); return; }
         if (control.type === 'video_reset') {
           // 可靠通知可能晚于独立通道的新起点到达，不能清掉已交付的新关键帧。
           if (ws.media && Number.isInteger(control.media_epoch) && control.media_epoch <= ws.mediaEpoch) { return; }
@@ -1190,7 +1190,7 @@
     // Message 的 oneof：video_frame = 6、cursor_data = 12、cursor_position = 13。
     var result = { video: null, cursorData: null, cursorPosition: null, audio: null, audioFormat: null };
     var top;
-    try { top = fields(messageBytes); } catch (e) { return result; }
+    try { top = fields(messageBytes); } catch { return result; }
     top.forEach(function (entry) {
       if (entry[1] !== 2) { return; }
       if (entry[0] === 6) { result.video = decodeVideoFrame(entry[2]); }
@@ -1348,7 +1348,7 @@
       var width = widthMbs * 16 - cropUnitX * (crop[0] + crop[1]);
       var height = (2 - frameMbsOnly) * heightMapUnits * 16 - cropUnitY * (crop[2] + crop[3]);
       return [width, height];
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -1541,7 +1541,7 @@
       return {codec: 'hev1.' + ['', 'A', 'B', 'C'][profile >> 6] + (profile & 31) + '.' +
         reversed.toString(16).toUpperCase() + '.' + (profile & 32 ? 'H' : 'L') + level +
         (suffix.length ? '.' + suffix.join('.') : ''), width: width, height: height};
-    } catch (_) { return null; }
+    } catch { return null; }
   }
 
   function av1Config(data) {
@@ -1610,7 +1610,7 @@
         return {codec: 'av01.' + profile + '.' + ('0' + level).slice(-2) + (tier ? 'H' : 'M') + '.' +
           ('0' + depth).slice(-2), width: width, height: height, colorSpace: colorSpace};
       }
-    } catch (_) { return null; }
+    } catch { return null; }
     return null;
   }
 
@@ -1867,7 +1867,7 @@
       if (connectorAccess && !transportRecoveryCleared && streamOpenedAt !== null &&
           now - streamOpenedAt >= 30000 && state.hasVideoFrame) {
         transportRecoveryCleared = true;
-        try { sessionStorage.removeItem(transportRecoveryKey); } catch (_) {}
+        try { sessionStorage.removeItem(transportRecoveryKey); } catch {}
       }
       state.stats.ping = {id: Date.now(), at: now};
       if (state.events && state.events.readyState === WebSocket.OPEN) {
@@ -2103,7 +2103,6 @@
     var y = Math.round((event.clientY - rect.top) * (canvas.height / rect.height));
     return { x: Math.max(0, Math.min(canvas.width, x)), y: Math.max(0, Math.min(canvas.height, y)) };
   }
-  var MOD = { 1: 0, 2: 0, 4: 0 };
   function mouseMask(kind, button) {
     var bits = { left: 0x01, right: 0x02, middle: 0x04, back: 0x08, forward: 0x10 }[button] || 0;
     return (bits << 3) | kind;

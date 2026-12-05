@@ -46,18 +46,6 @@ pub fn parse_rfc3339(value: &str) -> Option<SystemTime> {
     Some(SystemTime::UNIX_EPOCH + Duration::new(seconds, sub))
 }
 
-/// HTTP 日期头（`Date`），供响应使用。
-pub fn http_date(value: SystemTime) -> String {
-    let duration = value
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or(Duration::ZERO);
-    let datetime = OffsetDateTime::from_unix_timestamp(duration.as_secs() as i64)
-        .unwrap_or(OffsetDateTime::UNIX_EPOCH);
-    datetime
-        .format(&time::format_description::well_known::Rfc2822)
-        .unwrap_or_else(|_| "Thu, 01 Jan 1970 00:00:00 +0000".to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
