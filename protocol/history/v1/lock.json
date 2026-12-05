@@ -22,7 +22,7 @@
     "docs/design/04-webservice.md": "980b7bf3da8007176bfbc343ff77082abdf5f3ff7c671e4b9d72a4f2998a0c06",
     "docs/design/05-protocol.md": "823547dc9ba42d7b866a37d152419c5dedb28a198aa1222f91fdf718fb233cad",
     "docs/design/06-ice.md": "a96e553299d78ec3f1b5ae7ffa9b520827092a842f96e4345827ed66e525fdcd",
-    "docs/design/02-gateway.md": "521ca728d38a957f6548754cddd36a3c3524ab5e1f2b3b904e56a1956ee158c1",
-    "docs/design/03-connector.md": "380d98e249d373a32828c28b9d0c3c2b6ef71c18f802b6e2ebc8cefeec0686b3"
+    "docs/design/02-gateway.md": "817d322ad532eed9fcc628b55ce11a133edf0d23c8bd4991b6b92615f5f8d297",
+    "docs/design/03-connector.md": "9414276cb84d0009fa60650101d711a05972b213370f99737a2542dee71fe76f"
   }
 }
