@@ -1,0 +1,181 @@
+<!doctype html>
+<html
+  data-style-nonce="__STYLE_NONCE__"
+  lang="zh-CN"
+  data-product-id="__PRODUCT_ID__"
+  data-product-name="__PRODUCT_NAME__"
+  data-capability="ssh"
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>__PRODUCT_NAME__-SSH</title>
+    <link rel="icon" href="../assets/product-icon" />
+    <link rel="stylesheet" href="../assets/app.css" />
+    <link rel="stylesheet" href="../assets/remote.css" />
+    <link rel="stylesheet" href="../assets/ssh.css" />
+    <link rel="stylesheet" href="../assets/xterm.css" />
+  </head>
+  <body class="login-required ssh-viewer">
+    <main id="workspace">
+      <nav class="icon-rail" aria-label="工作区">
+        <img src="../assets/product-icon" alt="__PRODUCT_NAME__" /><button
+          id="hosts-toggle"
+          title="主机列表"
+        >
+          主机</button
+        ><button id="files-toggle" title="当前 SSH 会话的文件">文件</button
+        ><button id="logout" title="退出登录">退出</button>
+      </nav>
+      <aside id="hosts-sidebar">
+        <h1>__PRODUCT_NAME__</h1>
+        <div class="connection-heading">
+          <p>SSH 主机</p>
+          <button id="connection-new" type="button">新建连接</button>
+        </div>
+        <input
+          id="host-filter"
+          type="search"
+          placeholder="搜索主机"
+          aria-label="搜索主机"
+        />
+        <ul id="hosts"></ul>
+        <p class="muted">终端与文件共用当前 SSH 连接</p>
+      </aside>
+      <section class="terminal-workspace">
+        <div class="tab-strip">
+          <button id="connection-new-tab" type="button" hidden>新建连接</button>
+          <div id="tabs" role="tablist" aria-label="SSH 会话"></div>
+          <button id="new-tab" aria-label="新建 SSH 会话">＋</button>
+        </div>
+        <div class="terminal-tools">
+          <span id="status" class="status">选择主机开始连接</span
+          ><span class="tools-spacer"></span
+          ><input
+            id="terminal-search"
+            type="search"
+            aria-label="查找终端内容"
+            placeholder="查找"
+          /><button id="search-prev" title="上一个结果">↑</button
+          ><button id="search-next" title="下一个结果">↓</button
+          ><button id="copy-terminal">复制</button
+          ><button id="paste-terminal">粘贴</button
+          ><button id="fullscreen">全屏</button>
+        </div>
+        <p id="message" class="session-message" role="status"></p>
+        <div id="terminals"></div>
+        <div id="empty-session">
+          <strong>连接你的服务器</strong>
+          <p>从左侧选择主机。文件面板会随 SSH 会话一起连接。</p>
+        </div>
+      </section>
+      <aside id="sftp-dock" hidden aria-label="当前 SSH 会话的文件">
+        <div class="drawer-heading">
+          <strong>文件</strong
+          ><button id="files-close" aria-label="关闭文件面板">×</button>
+        </div>
+        <p id="file-host" class="muted"></p>
+        <nav
+          id="breadcrumbs"
+          class="file-breadcrumbs"
+          aria-label="远程目录"
+        ></nav>
+        <div class="file-tools">
+          <button id="file-up">上级</button
+          ><button id="file-refresh">刷新</button
+          ><button id="file-mkdir">新建文件夹</button
+          ><button id="file-new">新建文件</button>
+        </div>
+        <label class="hidden-files"
+          ><input id="show-hidden" type="checkbox" />显示隐藏文件</label
+        ><label id="file-drop" class="upload-label"
+          >选择或拖入文件上传<input
+            id="file-upload"
+            type="file"
+            multiple
+            aria-label="上传文件"
+        /></label>
+        <p id="file-error" class="error" role="status"></p>
+        <ul id="remote-files" aria-label="远程文件列表"></ul>
+        <div class="transfer-heading">
+          <strong>传输任务</strong
+          ><button id="clear-transfers">清除已结束</button>
+        </div>
+        <ul id="transfers" aria-label="传输任务"></ul>
+      </aside>
+    </main>
+    <section id="login" class="login" hidden>
+      <h1>访问验证</h1>
+      <p>输入访问密码以使用 SSH。</p>
+      <form id="login-form">
+        <label for="credential">访问密码</label
+        ><input
+          id="credential"
+          type="password"
+          autocomplete="current-password"
+          required
+          minlength="6"
+        /><button type="submit">登录</button>
+      </form>
+      <p id="login-error" class="error" role="alert"></p>
+    </section>
+    <dialog id="ssh-challenge">
+      <form id="challenge-form">
+        <h2 id="challenge-title">连接验证</h2>
+        <p id="challenge-host"></p>
+        <pre id="challenge-description"></pre>
+        <div id="credential-fields">
+          <label
+            >认证方式<select id="auth-method">
+              <option value="password">密码</option>
+              <option value="private_key">私钥（支持加密私钥）</option>
+              <option value="keyboard_interactive">交互认证</option>
+            </select></label
+          ><label id="password-field"
+            >SSH 密码<input
+              id="ssh-password"
+              type="password"
+              autocomplete="off"
+          /></label>
+          <div id="key-fields" hidden>
+            <label>上传私钥<input id="private-key-file" type="file" /></label
+            ><label
+              >私钥文本<textarea
+                id="private-key"
+                rows="5"
+                maxlength="262144"
+                spellcheck="false"
+              ></textarea></label
+            ><label
+              >私钥口令<input
+                id="key-passphrase"
+                type="password"
+                autocomplete="off"
+            /></label>
+          </div>
+        </div>
+        <div id="interactive-fields"></div>
+        <p id="challenge-error" class="error" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="challenge-cancel" type="button">取消连接</button
+          ><button id="challenge-submit" type="submit">继续</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="file-action">
+      <form id="file-action-form">
+        <h2 id="file-action-title"></h2>
+        <p id="file-action-description"></p>
+        <label id="file-action-label"
+          >名称<input id="file-action-name" maxlength="255" autocomplete="off"
+        /></label>
+        <div class="dialog-actions">
+          <button id="file-action-cancel" type="button">取消</button
+          ><button type="submit">确定</button>
+        </div>
+      </form>
+    </dialog>
+    __CONNECTION_DIALOG__
+    <script src="../assets/ssh.js" type="module"></script>
+  </body>
+</html>

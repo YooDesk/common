@@ -1,0 +1,112 @@
+{
+  "valid": [
+    {
+      "schema": "SiteACLChange",
+      "data": {
+        "site_id": "office",
+        "expected_revision": "1",
+        "kind": "users",
+        "add": ["alice"],
+        "remove": []
+      }
+    },
+    {
+      "schema": "SiteACLChange",
+      "data": {
+        "site_id": "office",
+        "expected_revision": "2",
+        "kind": "enterprises",
+        "add": [],
+        "remove": ["group"]
+      }
+    },
+    {
+      "schema": "SiteSettings",
+      "data": {
+        "site_id": "office",
+        "expected_revision": "2",
+        "enabled": false,
+        "make_private": false
+      }
+    },
+    {
+      "schema": "SiteSettings",
+      "data": {
+        "site_id": "office",
+        "expected_revision": "3",
+        "enabled": true,
+        "make_private": true
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "schema": "SiteACLChange",
+      "data": {
+        "site_id": "office",
+        "expected_revision": "1",
+        "kind": "devices",
+        "add": [],
+        "remove": []
+      }
+    },
+    {
+      "schema": "SiteACLChange",
+      "data": {
+        "site_id": "office",
+        "expected_revision": "1",
+        "kind": "users",
+        "add": null,
+        "remove": []
+      }
+    },
+    {
+      "schema": "SiteACLChange",
+      "data": {
+        "site_id": "office",
+        "expected_revision": "1",
+        "kind": "users",
+        "add": ["alice", "alice"],
+        "remove": []
+      }
+    },
+    {
+      "schema": "SiteACLChange",
+      "data": {
+        "site_id": "office",
+        "expected_revision": "1",
+        "kind": "users",
+        "add": [],
+        "remove": [],
+        "enabled": false
+      }
+    },
+    {
+      "schema": "SiteSettings",
+      "data": {
+        "site_id": "office",
+        "expected_revision": "2",
+        "enabled": false
+      }
+    },
+    {
+      "schema": "SiteSettings",
+      "data": {
+        "site_id": "office",
+        "expected_revision": "2",
+        "enabled": false,
+        "make_private": null
+      }
+    },
+    {
+      "schema": "SiteSettings",
+      "data": {
+        "site_id": "office",
+        "expected_revision": "2",
+        "enabled": false,
+        "make_private": false,
+        "users": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+// 真实浏览器验证 viewer 与免登录回环 HTTP 管理页的双向聊天。
+import {chromium} from 'playwright';
+import {readFile,writeFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const viewerUrl=process.env.YOODESK_WEB_SERVICE_URL;
+const adminUrl=process.env.YOODESK_LOCAL_ADMIN_URL || 'http://127.0.0.1:30445/yoodesk/webadmin/';
+const key=(await readFile(process.env.YOODESK_ACCESS_KEY_FILE,'utf8')).trim();
+const browser=await chromium.launch({channel:'chromium',headless:true,args:process.env.YOODESK_WEB_SERVICE_SPKI?[`--ignore-certificate-errors-spki-list=${process.env.YOODESK_WEB_SERVICE_SPKI}`]:[]});
+const result={viewerUrl,adminUrl};
+try {
+  const context=await browser.newContext();
+  await context.addInitScript(()=>{const Native=WebSocket;window.WebSocket=class extends Native{constructor(url,protocols){super(url,protocols);if(String(url).includes('/stream/'))window.__testStream=this;}};});
+  const viewer=await context.newPage(),admin=await context.newPage();
+  const errors=[];viewer.on('pageerror',e=>errors.push(e.message));admin.on('pageerror',e=>errors.push(e.message));
+  await admin.goto(adminUrl);assert.equal(await admin.locator('input[type=password]').count(),0);
+  await viewer.goto(viewerUrl);await viewer.fill('#credential',key);await viewer.click('#login-form button');
+  await viewer.waitForFunction(()=>window.__yoodeskDesk?.decodedFrames>0);
+  await viewer.bringToFront();await viewer.locator('#toolbar').hover();await viewer.click('#toolbar-pin');await viewer.click('#chat');
+  const marker=`chat-${Date.now()} 中文 <img src=x onerror="window.__bad=true">`;
+  await viewer.fill('#chat-input',marker);await viewer.click('#chat-send');
+  await admin.waitForFunction(text=>document.getElementById('chat-log').textContent.includes(text),marker);
+  assert.equal(await admin.evaluate(()=>!!window.__bad),false);
+  const reply=`reply-${Date.now()} 本机收到`;
+  await admin.bringToFront();await admin.fill('#chat-input',reply);await admin.click('#chat-send');
+  await viewer.waitForFunction(text=>document.getElementById('chat-log').textContent.includes(text),reply);
+  const before=await viewer.evaluate(()=>window.__yoodeskDesk.sessionId);
+  await viewer.bringToFront();
+  await viewer.evaluate(()=>window.__testStream.close());
+  await viewer.waitForFunction(id=>window.__yoodeskDesk.sessionId&&window.__yoodeskDesk.sessionId!==id&&document.getElementById('status').dataset.state==='active',before);
+  await viewer.waitForFunction(text=>document.getElementById('chat-log').textContent.includes(text),reply);
+  assert.equal(await viewer.locator('#chat-log p').filter({hasText:marker}).count(),1);
+  await viewer.selectOption('#mode','view');
+  await viewer.waitForFunction(()=>window.__yoodeskDesk.readOnly&&document.getElementById('status').dataset.state==='active');
+  assert.equal(await viewer.locator('#chat').isDisabled(),true);
+  const denied=await viewer.evaluate(async()=>{const response=await fetch(`/yoodesk/webclient/desk/api/v2/sessions/${window.__yoodeskDesk.sessionId}/endpoint/`,{method:'POST',headers:{'Content-Type':'application/json','X-Request-ID':crypto.randomUUID(),'X-CSRF-Token':window.__yoodeskDesk.csrf},body:JSON.stringify({action:'chat.send',message_id:crypto.randomUUID(),text:'must reject'})});return response.status;});
+  assert.equal(denied,403);
+  const publicAdmin=await viewer.evaluate(async()=> (await fetch('/yoodesk/webadmin/')).status);assert.equal(publicAdmin,404);
+  const badHost=await context.request.get(`${adminUrl}api/v2/chat/`,{headers:{Host:'attacker.example'}});assert.equal(badHost.status(),403);
+  const badOrigin=await context.request.post(`${adminUrl}api/v2/chat/`,{headers:{Origin:'http://attacker.example'},data:{}});assert.equal(badOrigin.status(),403);
+  await viewer.click('#logout');
+  assert.deepEqual(errors,[]);
+  Object.assign(result,{adminNoLogin:true,viewerToAdmin:true,adminToViewer:true,historyAfterReconnect:true,noDuplicateMessages:true,htmlIsText:true,viewOnlyRejectsChat:true,publicAdminNotExposed:true,hostOriginChecked:true,errors});
+  console.log(JSON.stringify(result));
+  if(process.env.YOODESK_CHAT_REPORT)await writeFile(process.env.YOODESK_CHAT_REPORT,JSON.stringify(result,null,2));
+} finally {await browser.close();}

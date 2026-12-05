@@ -1,0 +1,194 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-product-id="__PRODUCT_ID__"
+  data-product-name="__PRODUCT_NAME__"
+  data-capability="vnc"
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>__PRODUCT_NAME__-VNC</title>
+    <link rel="icon" href="../assets/product-icon" />
+    <link rel="stylesheet" href="../assets/app.css" />
+    <link rel="stylesheet" href="../assets/remote.css" />
+  </head>
+  <body class="login-required vnc-viewer">
+    <header id="toolbar" class="bar" aria-label="远程桌面工具栏">
+      <button
+        id="toolbar-drag"
+        class="drag-handle"
+        title="拖动工具栏"
+        aria-label="拖动工具栏"
+      >
+        <span></span>
+      </button>
+      <button
+        id="toolbar-pin"
+        class="icon-tool"
+        title="固定工具栏"
+        aria-label="固定工具栏"
+        aria-pressed="false"
+      >
+        固定
+      </button>
+      <div class="brand-wrap">
+        <button id="brand" class="brand" aria-label="__PRODUCT_NAME__ 连接信息">
+          <img src="../assets/product-icon" alt="" /><span
+            >__PRODUCT_NAME__</span
+          >
+        </button>
+        <div class="connection-info" role="tooltip">
+          <span id="status" class="status">未连接</span
+          ><span id="desktop-name"></span>
+          <p id="message" class="message" role="status"></p>
+        </div>
+      </div>
+      <button id="hosts-toggle" title="主机列表">主机</button
+      ><span class="divider"></span
+      ><select id="target" hidden aria-label="VNC 目标"></select
+      ><button id="connection-edit" hidden title="编辑当前连接">编辑</button
+      ><select id="vnc-display" class="mode-picker" aria-label="显示器" hidden>
+        <option value="all">全部显示器</option></select
+      ><select id="mode" class="mode-picker" aria-label="操作模式">
+        <option value="control">控制</option>
+        <option value="view">只看</option>
+      </select>
+      <button
+        id="fit"
+        class="icon-tool"
+        title="适应窗口 / 原始尺寸"
+        aria-pressed="true"
+      >
+        适应窗口</button
+      ><button id="fullscreen" class="icon-tool" title="全屏">全屏</button>
+      <button id="ctrl-alt-del" title="发送 Ctrl+Alt+Del">Ctrl Alt Del</button>
+      <button id="settings" title="连接设置">设置</button
+      ><button id="screenshot" title="保存远端截图">截图</button>
+      <button
+        id="record"
+        data-record-canvas="#stage canvas"
+        data-record-name="vnc"
+        disabled
+      >
+        录屏
+      </button>
+      <span class="divider"></span
+      ><button id="logout" class="icon-tool" title="退出登录">退出</button>
+    </header>
+    <div id="toolbar-reveal" aria-hidden="true"></div>
+    __HOST_SIDEBAR__
+    <main>
+      <div id="stage" aria-label="VNC 远程桌面"></div>
+      <section
+        id="settings-panel"
+        class="file-panel"
+        hidden
+        aria-label="VNC 设置"
+      >
+        <div class="drawer-heading">
+          <strong>VNC 设置</strong
+          ><button id="settings-close" aria-label="关闭设置">×</button>
+        </div>
+        <p id="connection-state" role="status">未连接</p>
+        <label
+          >显示方式<select id="scaling">
+            <option value="fit">适应窗口</option>
+            <option value="native">原始尺寸</option>
+            <option value="resize">调整远端分辨率</option>
+            <option value="clip">裁剪与拖动</option>
+          </select></label
+        >
+        <label
+          ><input
+            id="drag-viewport"
+            type="checkbox"
+          />拖动视口（裁剪模式）</label
+        ><label><input id="dot-cursor" type="checkbox" />显示本地光标点</label
+        ><label><input id="bell" type="checkbox" checked />显示远端响铃</label>
+        <label
+          >画质<input
+            id="quality"
+            type="range"
+            min="0"
+            max="9"
+            value="6" /></label
+        ><label
+          >压缩等级<input
+            id="compression"
+            type="range"
+            min="0"
+            max="9"
+            value="2"
+        /></label>
+        <label
+          >特殊按键<select id="special-key">
+            <option>Escape</option>
+            <option>Tab</option>
+            <option>Super</option>
+            <option>CapsLock</option>
+            <option>NumLock</option>
+            <option>F1</option>
+            <option>F11</option>
+            <option>F12</option>
+          </select></label
+        ><button id="send-key">发送按键</button>
+        <div id="power" hidden>
+          <label
+            >远端电源<select id="power-select">
+              <option value="machineShutdown">关机</option>
+              <option value="machineReboot">重启</option>
+              <option value="machineReset">强制重置</option>
+            </select></label
+          ><button id="power-action">执行</button>
+        </div>
+      </section>
+    </main>
+    <section id="login" class="login" hidden>
+      <h1>访问验证</h1>
+      <p>输入访问密码以连接 VNC。</p>
+      <form id="login-form">
+        <label for="credential">访问密码</label
+        ><input
+          id="credential"
+          type="password"
+          autocomplete="current-password"
+          required
+          minlength="6"
+        /><button type="submit">登录</button>
+      </form>
+      <p id="login-error" class="error" role="alert"></p>
+    </section>
+    <dialog id="vnc-auth">
+      <form id="vnc-auth-form">
+        <h2>VNC 认证</h2>
+        <label id="vnc-username-label"
+          >用户名<input
+            id="vnc-username"
+            maxlength="128"
+            autocomplete="username" /></label
+        ><label id="vnc-password-label"
+          >密码<input
+            id="vnc-password"
+            maxlength="4096"
+            type="password"
+            autocomplete="off" /></label
+        ><label id="vnc-target-label">目标<input id="vnc-target" /></label>
+        <div class="dialog-actions">
+          <button id="vnc-auth-cancel" type="button">取消</button
+          ><button type="submit">连接</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="server-verify">
+      <h2>验证 VNC 服务器</h2>
+      <p>请与管理员核对服务器公钥，确认后仅信任本次连接。</p>
+      <pre id="server-fingerprint"></pre>
+      <button id="server-reject">拒绝</button
+      ><button id="server-accept">接受本次</button>
+    </dialog>
+    __CONNECTION_DIALOG__
+    <script src="../assets/recording.js" type="module"></script>
+    <script src="../assets/vnc.js" type="module"></script>
+  </body>
+</html>

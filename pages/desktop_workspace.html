@@ -1,0 +1,85 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-product-id="__PRODUCT_ID__"
+  data-product-name="__PRODUCT_NAME__"
+  data-capability="__CAPABILITY__"
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>__PRODUCT_NAME__-__PROTOCOL__</title>
+    <link rel="icon" href="../assets/product-icon" />
+    <link rel="stylesheet" href="../assets/app.css" />
+    <link rel="stylesheet" href="../assets/remote.css" />
+    <link rel="stylesheet" href="../assets/ssh.css" />
+  </head>
+  <body class="login-required ssh-viewer desktop-workspace">
+    <main id="workspace">
+      <nav class="icon-rail" aria-label="工作区">
+        <img src="../assets/product-icon" alt="__PRODUCT_NAME__" /><button
+          id="hosts-toggle"
+          title="主机列表"
+        >
+          主机</button
+        ><button id="files-toggle" title="当前会话的文件" disabled>文件</button
+        ><button id="logout" title="退出登录">退出</button>
+      </nav>
+      <aside id="hosts-sidebar">
+        <h1>__PRODUCT_NAME__</h1>
+        <div class="connection-heading">
+          <p id="hosts-title">__PROTOCOL__ 主机</p>
+          <button id="connection-new" type="button">新建连接</button>
+        </div>
+        <input
+          id="host-filter"
+          type="search"
+          placeholder="搜索主机"
+          aria-label="搜索主机"
+        />
+        <ul id="hosts"></ul>
+        <select id="target" hidden aria-label="当前主机"></select>
+      </aside>
+      <section class="terminal-workspace">
+        <div class="tab-strip">
+          <button id="connection-new-tab" type="button" hidden>新建连接</button>
+          <div id="tabs" role="tablist" aria-label="__PROTOCOL__ 会话"></div>
+          <button id="new-tab" title="选择主机打开新会话" aria-label="新建会话">
+            ＋
+          </button>
+        </div>
+        <div class="terminal-tools desktop-tools">
+          <span id="status" class="status">从左侧选择主机开始连接</span
+          ><span id="workspace-target" class="muted"></span
+          ><span class="tools-spacer"></span
+          ><button id="screenshot" title="保存当前连接画面为PNG" disabled>截图</button
+          ><button id="fullscreen" title="工作区全屏">全屏</button>
+        </div>
+        <p id="message" class="session-message" role="status"></p>
+        <div id="desktop-content">
+          <div id="empty-session">
+            <strong>连接你的远程桌面</strong>
+            <p>从左侧选择主机，每个连接将在独立标签中打开。</p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <section id="login" class="login" hidden>
+      <h1>访问验证</h1>
+      <p>输入访问密码以使用 __PROTOCOL__。</p>
+      <form id="login-form">
+        <label for="credential">访问密码</label
+        ><input
+          id="credential"
+          type="password"
+          autocomplete="current-password"
+          required
+          minlength="6"
+        /><button type="submit">登录</button>
+      </form>
+      <p id="login-error" class="error" role="alert"></p>
+    </section>
+    __CONNECTION_DIALOG__
+    <script src="../assets/desktop-workspace.js" type="module"></script>
+  </body>
+</html>

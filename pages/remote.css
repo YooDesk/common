@@ -1,0 +1,732 @@
+.vnc-viewer #stage {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+/* 共用主机卡片：信息区与操作区分开，180px侧栏也保留完整按钮。 */
+:is(.native-hosts, .ssh-viewer) #hosts .host-card {
+  display: block;
+  min-width: 0;
+  margin: 0 0 10px;
+  border: 1px solid #e3e8f0;
+  border-radius: 10px;
+  background: #fff;
+  overflow: hidden;
+}
+:is(.native-hosts, .ssh-viewer)
+  #hosts
+  .host-card:has(.host-connect[aria-current="true"]) {
+  border-color: #b7cdf7;
+  background: #f2f6ff;
+  box-shadow: 0 0 0 1px #e8effc;
+}
+:is(.native-hosts, .ssh-viewer) #hosts .host-card .host-connect {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: 12px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+:is(.native-hosts, .ssh-viewer) #hosts .host-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #edf2fa;
+  color: #5e7598;
+  font-size: 15px;
+  font-weight: 600;
+}
+:is(.native-hosts, .ssh-viewer) #hosts .host-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+:is(.native-hosts, .ssh-viewer) #hosts .host-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  color: #344055;
+}
+:is(.native-hosts, .ssh-viewer) #hosts .host-address {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 16px;
+  color: #7d889a;
+}
+:is(.native-hosts, .ssh-viewer) #hosts .host-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 5px 8px;
+  border-top: 1px solid #eaf0f7;
+  min-width: 0;
+}
+:is(.native-hosts, .ssh-viewer) #hosts .host-tag {
+  margin-right: auto;
+  font-size: 10px;
+  color: #8390a3;
+  white-space: nowrap;
+}
+:is(.native-hosts, .ssh-viewer) #hosts .host-actions .host-action {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  flex-direction: row;
+  gap: 4px;
+  min-width: 50px;
+  width: auto;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  white-space: nowrap;
+  color: #66758a;
+  font-size: 11px;
+  line-height: 16px;
+}
+:is(.native-hosts, .ssh-viewer) #hosts .host-actions .host-action svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:is(.native-hosts, .ssh-viewer) #hosts .host-actions .host-action:hover {
+  background: #e9f0fc;
+  color: #2860bd;
+}
+:is(.native-hosts, .ssh-viewer) #hosts .host-actions .host-delete:hover {
+  background: #fcecec;
+  color: #bc3945;
+}
+:is(.native-hosts, .ssh-viewer) #host-filter {
+  height: 34px;
+  border: 1px solid #dce4ee;
+  border-radius: 8px;
+  padding: 0 10px;
+  background: #fff;
+  font-size: 12px;
+}
+:is(.native-hosts, .ssh-viewer) #host-filter:focus {
+  outline: 2px solid #dce8ff;
+  outline-offset: 1px;
+  border-color: #9cbae9;
+}
+:is(.native-hosts, .ssh-viewer) .connection-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+:is(.native-hosts, .ssh-viewer) .connection-heading p {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #596a82;
+  white-space: nowrap;
+}
+:is(.native-hosts, .ssh-viewer) .connection-heading button {
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: #eaf1fd;
+  color: #3869b3;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.desktop-workspace #desktop-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #071428;
+  overflow: hidden;
+}
+.desktop-workspace .desktop-frame {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  background: #071428;
+}
+.desktop-workspace #empty-session {
+  background: #fbfcfe;
+  color: #718096;
+}
+.desktop-workspace #tabs {
+  align-items: stretch;
+}
+.desktop-workspace .desktop-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 125px;
+  max-width: 220px;
+  padding: 0 8px 0 12px;
+  border-right: 1px solid #e4e9f0;
+  cursor: pointer;
+  outline: none;
+}
+.desktop-workspace .desktop-tab[aria-selected="true"] {
+  background: #fff;
+  box-shadow: inset 0 2px #477ee4;
+}
+.desktop-workspace .desktop-tab:focus-visible {
+  outline: 2px solid #b8ccf2;
+  outline-offset: -2px;
+}
+.desktop-workspace .tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  font-size: 12px;
+}
+.desktop-workspace .tab-status {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: #b8c1ce;
+}
+.desktop-workspace .desktop-tab[data-state="active"] .tab-status {
+  background: #53a37c;
+}
+.desktop-workspace .desktop-tab[data-state="connecting"] .tab-status {
+  background: #d6a65b;
+}
+.desktop-workspace .desktop-tab[data-state="failed"] .tab-status {
+  background: #d16d73;
+}
+.desktop-workspace .desktop-tab .tab-close {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  color: #8a96a7;
+  background: transparent;
+  font-size: 16px;
+  border-radius: 5px;
+}
+.desktop-workspace .desktop-tab .tab-close:hover {
+  background: #edf1f7;
+  color: #344055;
+}
+.desktop-workspace .desktop-tools {
+  min-height: 40px;
+  background: #fff;
+}
+.desktop-workspace #workspace-target {
+  font-size: 11px;
+  color: #8994a5;
+}
+.embedded-viewer #hosts-sidebar,
+.embedded-viewer #hosts-resize,
+.embedded-viewer #hosts-expand,
+.embedded-viewer #hosts-toggle,
+.embedded-viewer #connection-new,
+.embedded-viewer #connection-edit {
+  display: none !important;
+}
+.embedded-viewer.native-hosts #stage {
+  left: 0;
+}
+.embedded-viewer.native-hosts .bar {
+  margin-left: 0;
+  max-width: calc(100vw - 20px);
+  border-radius: 8px;
+}
+.embedded-viewer #logout {
+  display: none;
+}
+/* 文件入口由工作区面板提供，仅隐藏悬浮栏里重复的文件按钮。 */
+.rdp-viewer.embedded-viewer #files-toggle {
+  display: none;
+}
+#rdp-files {
+  width: min(380px, calc(100vw - 24px));
+  padding: 20px;
+  border-radius: 12px;
+  border-color: #dfe6ef;
+  font-size: 12px;
+  line-height: 1.6;
+}
+#rdp-files .drawer-heading {
+  padding-bottom: 14px;
+  border-bottom: 1px solid #edf1f6;
+  margin-bottom: 4px;
+}
+#rdp-files .file-section {
+  padding: 16px 0;
+  border-bottom: 1px solid #edf1f6;
+}
+#rdp-files h3 {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0;
+  color: #344055;
+}
+#rdp-files .file-help {
+  margin: 6px 0 12px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: #8490a1;
+}
+#rdp-files .file-drop {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border: 1px dashed #c5d3e7;
+  border-radius: 9px;
+  background: #f7faff;
+  padding: 20px 12px;
+  margin: 0;
+  cursor: pointer;
+  color: #5279ad;
+}
+#rdp-files .file-drop strong {
+  font-size: 12px;
+  font-weight: 500;
+}
+#rdp-files .file-drop span {
+  font-size: 10px;
+  color: #98a5b7;
+}
+#rdp-files .file-drop input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+#rdp-files .file-drop:focus-within {
+  outline: 2px solid #b8d1fa;
+}
+#rdp-files .file-primary {
+  width: 100%;
+  height: 33px;
+  border-radius: 7px;
+  background: #e9f1ff;
+  color: #3569bc;
+  margin-top: 10px;
+  font-size: 12px;
+}
+#rdp-files button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#rdp-files .file-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#rdp-files .file-section-heading button {
+  flex: none;
+  padding: 0 8px;
+  height: 28px;
+  border: 1px solid #e0e7f1;
+  border-radius: 6px;
+  font-size: 11px;
+  color: #5d789e;
+}
+#rdp-files .rdp-file-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+#rdp-files .file-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px;
+  border-radius: 7px;
+  background: #f7f9fc;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  color: #5d6d82;
+}
+#rdp-files .file-name {
+  min-width: 0;
+  flex: 1;
+}
+#rdp-files .file-row button {
+  flex: none;
+  min-width: 46px;
+  height: 28px;
+  border-radius: 6px;
+  background: #eaf0fa;
+  color: #5075a8;
+  font-size: 11px;
+}
+#rdp-files .file-empty {
+  font-size: 11px;
+  padding: 18px 12px;
+  text-align: center;
+  color: #9aa6b5;
+  border: 1px dashed #e5eaf1;
+  border-radius: 7px;
+}
+#rdp-files .file-status {
+  font-size: 11px;
+  color: #6e819d;
+  background: #f5f8fc;
+  border-radius: 7px;
+  padding: 10px 12px;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+#rdp-files .file-status.error {
+  color: #b44551;
+  background: #fff2f3;
+}
+#rdp-files .file-cancel {
+  width: 100%;
+  height: 30px;
+  color: #8792a3;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.native-hosts #hosts-sidebar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--hosts-width, 230px);
+  background: #f8faff;
+  color: #333542;
+  padding: 18px 12px;
+  overflow: auto;
+  border-right: 1px solid #e4e4e4;
+  z-index: 5;
+  box-sizing: border-box;
+}
+.native-hosts #hosts-sidebar h1 {
+  font-size: 16px;
+  margin: 0 0 24px;
+}
+.native-hosts #host-filter {
+  width: 100%;
+  background: white;
+  border: 1px solid #dce1e8;
+  border-radius: 4px;
+  padding: 8px;
+  box-sizing: border-box;
+}
+.native-hosts #hosts {
+  list-style: none;
+  padding: 8px 0;
+}
+.native-hosts #hosts li {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-bottom: 4px;
+}
+.native-hosts #hosts button {
+  height: auto;
+  padding: 10px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  color: #4b5261;
+  min-width: 0;
+  gap: 4px;
+  border-radius: 4px;
+}
+.native-hosts #hosts button[aria-current="true"] {
+  background: #e7efff;
+  color: #2563eb;
+}
+.native-hosts #hosts .host-edit {
+  flex: 0;
+  font-size: 11px;
+  padding: 6px;
+}
+.native-hosts #hosts small {
+  font-size: 11px;
+  color: #737c8c;
+  overflow-wrap: anywhere;
+}
+.native-hosts .connection-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.native-hosts .connection-heading button {
+  height: 30px;
+  font-size: 11px;
+}
+.native-hosts #stage {
+  left: var(--hosts-width, 230px);
+}
+.native-hosts .bar {
+  margin-left: calc(var(--hosts-width, 230px) / 2);
+  max-width: calc(100vw - var(--hosts-width, 230px) - 20px);
+}
+.native-hosts.hosts-hidden #hosts-sidebar,
+:fullscreen.native-hosts #hosts-sidebar {
+  display: none;
+}
+.native-hosts.hosts-hidden #stage,
+:fullscreen.native-hosts #stage {
+  left: 0;
+}
+.native-hosts.hosts-hidden .bar,
+:fullscreen.native-hosts .bar {
+  margin-left: 0;
+  max-width: calc(100vw - 16px);
+}
+.bar #target {
+  max-width: 150px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.sidebar-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.native-hosts #hosts-sidebar .sidebar-title h1,
+.ssh-viewer #hosts-sidebar .sidebar-title h1 {
+  margin: 0;
+}
+#hosts-collapse {
+  flex: none;
+  font-size: 24px;
+  width: 28px;
+  height: 28px;
+  color: #737c8c;
+}
+#hosts-resize {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  z-index: 26;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+#hosts-resize:hover,
+#hosts-resize:focus-visible {
+  background: #2563eb44;
+}
+#hosts-expand {
+  position: fixed;
+  left: 0;
+  top: 60px;
+  z-index: 27;
+  width: 24px;
+  height: 38px;
+  background: #f8faff;
+  color: #4b5261;
+  border: 1px solid #dce1e8;
+  border-left: 0;
+  border-radius: 0 6px 6px 0;
+  font-size: 24px;
+}
+.ssh-viewer #hosts-expand {
+  left: 54px;
+}
+.sidebar-resizing,
+.sidebar-resizing * {
+  user-select: none !important;
+  cursor: col-resize !important;
+}
+@media (max-width: 950px) {
+  .ssh-viewer #hosts-expand {
+    left: 44px;
+  }
+}
+@media (max-width: 700px) {
+  .native-hosts #stage {
+    left: 0;
+  }
+  .native-hosts .bar {
+    margin-left: 0;
+    max-width: calc(100vw - 16px);
+  }
+  .native-hosts #hosts-sidebar {
+    z-index: 25;
+    box-shadow: 4px 0 16px #0002;
+  }
+}
+.native-hosts #hosts .host-delete {
+  flex: 0;
+  padding: 6px;
+  color: #b42318;
+  font-size: 16px;
+}
+.file-panel label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 0;
+}
+.file-panel select {
+  max-width: 180px;
+  font: inherit;
+  padding: 5px;
+}
+.file-panel textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #dce1e8;
+  border-radius: 4px;
+  padding: 8px;
+  margin: 12px 0;
+}
+dialog {
+  max-width: min(460px, calc(100vw - 24px));
+  border: 1px solid #dce1e8;
+  border-radius: 8px;
+  padding: 24px;
+  color: #333542;
+  background: #fff;
+}
+.connection-address {
+  display: flex;
+  gap: 12px;
+}
+.connection-address label:first-child {
+  flex: 1;
+}
+.connection-address label:last-child {
+  width: 85px;
+}
+#connection-dialog {
+  width: min(480px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+#connection-dialog input,
+#connection-dialog select {
+  width: 100%;
+  box-sizing: border-box;
+}
+#connection-dialog .danger {
+  color: #b42318;
+}
+#connection-jumps {
+  padding-left: 20px;
+}
+#connection-jumps li {
+  margin: 6px 0;
+}
+#connection-jumps span {
+  margin-right: 6px;
+}
+.connection-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.rdp-viewer #rdp-screen {
+  outline: none;
+  touch-action: none;
+}
+#rdp-ime {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0;
+  resize: none;
+  padding: 0;
+  border: 0;
+}
+.rdp-viewer .bar #target {
+  max-width: 140px;
+}
+@media (max-width: 1000px) {
+  .rdp-viewer .bar {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 5px;
+    justify-content: center;
+  }
+}
+dialog::backdrop {
+  background: #0006;
+}
+dialog h2 {
+  font-size: 17px;
+  margin: 0 0 18px;
+}
+dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0;
+}
+dialog input {
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid #dce1e8;
+  border-radius: 4px;
+}
+dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+@media (max-width: 760px) {
+  .vnc-viewer .bar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 5px;
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    justify-content: center;
+  }
+  .bar #target {
+    max-width: 100px;
+  }
+}

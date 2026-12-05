@@ -1,0 +1,371 @@
+.ssh-viewer {
+  background: #ffffff;
+  color: #333542;
+}
+.ssh-viewer #hosts .host-delete {
+  flex: 0;
+  width: auto;
+  padding: 6px;
+  color: #b42318;
+  font-size: 16px;
+}
+.ssh-viewer #workspace {
+  display: grid;
+  grid-template-columns: 54px var(--hosts-width, 210px) minmax(250px, 1fr) auto;
+  height: 100dvh;
+}
+.ssh-viewer button {
+  color: #4b5261;
+  height: 30px;
+  border-radius: 4px;
+}
+.ssh-viewer button:hover {
+  background: #eef4ff;
+  color: #2563eb;
+}
+.ssh-viewer button[type="submit"]:hover {
+  background: #1d4ed8;
+  color: #fff;
+}
+.ssh-viewer input,
+.ssh-viewer select {
+  background: #ffffff;
+  color: #333542;
+  border: 1px solid #dce1e8;
+  border-radius: 4px;
+  padding: 6px 8px;
+}
+.icon-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 4px;
+  border-right: 1px solid #e4e4e4;
+  background: #f2f5fa;
+}
+.icon-rail img {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 16px;
+}
+.icon-rail #logout {
+  margin-top: auto;
+}
+#hosts-sidebar {
+  background: #f8faff;
+  padding: 16px 12px;
+  overflow: auto;
+  border-right: 1px solid #e4e4e4;
+}
+#hosts-sidebar h1 {
+  font-size: 16px;
+  margin: 0 0 24px;
+}
+#hosts-sidebar p {
+  color: #737c8c;
+}
+#host-filter {
+  width: 100%;
+}
+#hosts {
+  list-style: none;
+  padding: 8px 0;
+}
+#hosts button {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  text-align: left;
+  width: 100%;
+  padding: 10px;
+  gap: 4px;
+}
+#hosts small {
+  color: #737c8c;
+  font-size: 11px;
+}
+.terminal-workspace {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.tab-strip {
+  height: 40px;
+  display: flex;
+  background: #f4f6fa;
+  border-bottom: 1px solid #e4e4e4;
+  flex: none;
+}
+#tabs {
+  display: flex;
+  overflow: auto;
+}
+#tabs .ssh-tab {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0 12px;
+  min-width: 120px;
+  border-right: 1px solid #e4e9f0;
+}
+#tabs .ssh-tab[aria-selected="true"] {
+  background: #ffffff;
+  box-shadow: inset 0 2px #2563eb;
+}
+#tabs .ssh-tab button {
+  padding: 2px 5px;
+  font-size: 15px;
+}
+.terminal-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #e4e9f0;
+}
+.terminal-tools input {
+  width: 110px;
+}
+.tools-spacer {
+  flex: 1;
+}
+.session-message {
+  margin: 0;
+  padding: 0 12px;
+  color: #a15c00;
+}
+.session-message:empty {
+  display: none;
+}
+#terminals {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+.terminal-pane {
+  position: absolute;
+  inset: 0;
+  padding: 10px;
+}
+.terminal-pane .xterm {
+  height: 100%;
+}
+#empty-session {
+  position: absolute;
+  top: 40%;
+  left: 10%;
+  right: 10%;
+  text-align: center;
+  color: #737c8c;
+}
+#empty-session strong {
+  font-size: 22px;
+  color: #333542;
+}
+#sftp-dock {
+  width: 390px;
+  max-width: 45vw;
+  background: #f8faff;
+  border-left: 1px solid #dce1e8;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  resize: horizontal;
+}
+.ssh-viewer .file-breadcrumbs {
+  background: #ffffff;
+  border-color: #dce1e8;
+  flex: none;
+}
+.ssh-viewer .file-breadcrumbs button {
+  color: #2563eb;
+}
+.file-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.muted {
+  color: #737c8c;
+  font-size: 11px;
+}
+.hidden-files {
+  margin: 8px 0;
+}
+.ssh-viewer .upload-label {
+  background: #ffffff;
+  border-color: #c6cfdc;
+  color: #4b5261;
+  padding: 10px;
+}
+.ssh-viewer .upload-label.dragging {
+  outline: 2px solid #2563eb;
+}
+#remote-files {
+  list-style: none;
+  padding: 0;
+  flex: 1;
+  min-height: 140px;
+  overflow: auto;
+}
+#remote-files li {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 0;
+  border-bottom: 1px solid #e4e9f0;
+}
+#remote-files .entry-name {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+  height: auto;
+  padding: 5px;
+  overflow-wrap: anywhere;
+}
+#remote-files small {
+  color: #737c8c;
+  font-size: 10px;
+}
+#remote-files .entry-action {
+  padding: 0 4px;
+  font-size: 11px;
+}
+.transfer-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid #dce1e8;
+  padding-top: 10px;
+}
+#transfers {
+  list-style: none;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+  flex: none;
+}
+#transfers li {
+  padding: 8px 0;
+  border-bottom: 1px solid #dce1e8;
+  overflow-wrap: anywhere;
+}
+#transfers progress {
+  width: 100%;
+  height: 5px;
+  accent-color: #2563eb;
+}
+#transfers small {
+  color: #737c8c;
+}
+.ssh-viewer .login {
+  color: #333542;
+}
+.ssh-viewer .login input {
+  color: #333542;
+  background: white;
+}
+.ssh-viewer dialog {
+  color: #333542;
+}
+.ssh-viewer dialog input,
+.ssh-viewer dialog select {
+  color: #333542;
+  background: white;
+  border-color: #cbd1dc;
+}
+.ssh-viewer dialog button {
+  color: #333542;
+}
+.ssh-viewer dialog button[type="submit"] {
+  color: white;
+}
+#private-key {
+  width: 100%;
+  min-width: 250px;
+  border: 1px solid #cbd1dc;
+  font: 11px/1.4 monospace;
+}
+#challenge-description {
+  max-height: 200px;
+  overflow: auto;
+}
+.ssh-viewer.hosts-hidden #workspace {
+  grid-template-columns: 54px 0 minmax(250px, 1fr) auto;
+}
+.ssh-viewer.hosts-hidden #hosts-sidebar {
+  visibility: hidden;
+  padding: 0;
+}
+@media (max-width: 950px) {
+  .ssh-viewer.hosts-hidden #workspace {
+    grid-template-columns: 44px 0 minmax(0, 1fr);
+  }
+  .ssh-viewer #workspace {
+    grid-template-columns: 44px var(--hosts-width, 210px) minmax(0, 1fr);
+  }
+  #sftp-dock {
+    position: fixed;
+    z-index: 30;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: min(390px, calc(100vw - 44px));
+    max-width: none;
+  }
+  .terminal-tools #terminal-search {
+    width: 85px;
+  }
+}
+@media (max-width: 600px) {
+  .ssh-viewer #workspace {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  #hosts-sidebar {
+    position: fixed;
+    z-index: 25;
+    top: 0;
+    bottom: 0;
+    left: 44px;
+    width: var(--hosts-width, 210px);
+  }
+  .ssh-viewer.hosts-hidden #workspace {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .ssh-viewer.hosts-hidden #hosts-sidebar {
+    display: none;
+  }
+  .ssh-viewer dialog input {
+    width: 100%;
+  }
+}
+
+#hosts li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#hosts li > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+#hosts .connection-edit {
+  width: auto;
+  padding: 4px;
+  flex: none;
+}
+.viewer-diagnostics-report {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 64ch;
+  max-height: 60vh;
+  overflow: auto;
+}

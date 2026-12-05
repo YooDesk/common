@@ -1,0 +1,16 @@
+{
+  "scope": "Desk SessionCreate.options.video_codecs runtime subset; first format is preferred",
+  "cases": [
+    {"options": {}, "valid": true, "legacy_media": true},
+    {"options": {"video_codecs": ["h264"]}, "valid": true, "legacy_media": true},
+    {"options": {"video_codecs": ["av1", "h264"]}, "valid": true, "legacy_media": false},
+    {"options": {"video_codecs": ["hevc", "h264", "av1"]}, "valid": true, "legacy_media": false},
+    {"options": {"video_codecs": ["av1"]}, "valid": true, "legacy_media": false},
+    {"options": {"video_codecs": []}, "valid": false},
+    {"options": {"video_codecs": null}, "valid": false},
+    {"options": {"video_codecs": ["h264", "h264"]}, "valid": false},
+    {"options": {"video_codecs": ["vp9"]}, "valid": false},
+    {"options": {"video_codecs": ["av01.0.08M.08"]}, "valid": false},
+    {"options": {"video_codecs": [1]}, "valid": false}
+  ]
+}

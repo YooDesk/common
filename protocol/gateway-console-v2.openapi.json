@@ -1,0 +1,1999 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Gateway Global management console",
+    "version": "2.1.0-candidate"
+  },
+  "paths": {
+    "/api/v2/admin/console/settings": {
+      "get": {
+        "operationId": "getConsoleSettings",
+        "summary": "Read settings and redacted SMTP delivery health",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Product-prefixed Global authority. Exact Host, independent administrator session and CSRF cookie; no ordinary-account elevation. No duplicate/unknown JSON fields or duplicate queries. Requests <=64 KiB, nesting <=16, transaction deadline 25 seconds. Configuration switches are stored here; this contract does not claim external provider availability.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope. smtp_last_delivery is null until a delivery attempt, otherwise contains at (UTC date-time), delivered (boolean), stage (transport/authentication/envelope/data result category), optional smtp_code (numeric protocol status only). No SMTP reply text, credentials, recipient or verification code is exposed. Health is process-local and resets on restart."
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postConsoleSettings",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Product-prefixed Global authority. Exact Host, independent administrator session and CSRF cookie; no ordinary-account elevation. No duplicate/unknown JSON fields or duplicate queries. Requests <=64 KiB, nesting <=16, transaction deadline 25 seconds. Configuration switches are stored here; this contract does not claim external provider availability.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope"
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsWrite"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/console/users": {
+      "get": {
+        "operationId": "getConsoleUsers",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Product-prefixed Global authority. Exact Host, independent administrator session and CSRF cookie; no ordinary-account elevation. No duplicate/unknown JSON fields or duplicate queries. Requests <=64 KiB, nesting <=16, transaction deadline 25 seconds. Configuration switches are stored here; this contract does not claim external provider availability. User rows return enterprise_count/enterprise_admin_count summaries with an empty enterprises array. Read user-enterprises on demand; no unbounded associations are embedded. Successful page envelopes are limited to256KiB; oversized data fails503 before a success response is published.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleUserDirectory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "enterprise_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "all",
+                "online",
+                "offline"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/admin/console/devices": {
+      "get": {
+        "operationId": "getConsoleDevices",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Product-prefixed Global authority. Exact Host, independent administrator session and CSRF cookie; no ordinary-account elevation. No duplicate/unknown JSON fields or duplicate queries. Requests <=64 KiB, nesting <=16, transaction deadline 25 seconds. Configuration switches are stored here; this contract does not claim external provider availability. Successful page envelopes are limited to256KiB; oversized data fails503 before a success response is published.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope"
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "enterprise_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "attachment_node",
+            "in": "query",
+            "description": "Exact current or last authenticated attachment; global selects devices attached directly to Global.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "all",
+                "online",
+                "offline"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/admin/console/enterprises": {
+      "get": {
+        "operationId": "getConsoleEnterprises",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Product-prefixed Global authority. Exact Host, independent administrator session and CSRF cookie; no ordinary-account elevation. No duplicate/unknown JSON fields or duplicate queries. Requests <=64 KiB, nesting <=16, transaction deadline 25 seconds. Configuration switches are stored here; this contract does not claim external provider availability. Lists at most100 enterprise summaries (default50); keys is intentionally empty, key_count reports cardinality. Use next_cursor/previous_cursor and enterprise-keys for bounded detail. Reload pre-pagination management pages after upgrade; write requests remain unchanged. Successful page envelopes are limited to256KiB; oversized data fails503 before a success response is published. Automatic enterprise names may contain provider prefixes and256-byte identifiers; the unchanged write-name limit remains128 bytes.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleEnterprisePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "postConsoleEnterprises",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Product-prefixed Global authority. Exact Host, independent administrator session and CSRF cookie; no ordinary-account elevation. No duplicate/unknown JSON fields or duplicate queries. Requests <=64 KiB, nesting <=16, transaction deadline 25 seconds. Configuration switches are stored here; this contract does not claim external provider availability.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope"
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnterpriseWrite"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/console/enterprise-admins": {
+      "post": {
+        "operationId": "postConsoleEnterpriseAdmins",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Product-prefixed Global authority. Exact Host, independent administrator session and CSRF cookie; no ordinary-account elevation. No duplicate/unknown JSON fields or duplicate queries. Requests <=64 KiB, nesting <=16, transaction deadline 25 seconds. Configuration switches are stored here; this contract does not claim external provider availability.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope"
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleWrite"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/console/relay-limits": {
+      "get": {
+        "operationId": "getConsoleRelayLimits",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Product-prefixed Global authority. Exact Host, independent administrator session and CSRF cookie; no ordinary-account elevation. No duplicate/unknown JSON fields or duplicate queries. Requests <=64 KiB, nesting <=16, transaction deadline 25 seconds. Configuration switches are stored here; this contract does not claim external provider availability. GET with no query reads global/global; otherwise exact target_type and target_id. POST single global/enterprise or up to 128 distinct devices atomically; mixing kinds rejected. Null inherits, zero is explicit unlimited. CAS required per item; applied_revision is null until runtime ACK is proven.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope"
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postConsoleRelayLimits",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Product-prefixed Global authority. Exact Host, independent administrator session and CSRF cookie; no ordinary-account elevation. No duplicate/unknown JSON fields or duplicate queries. Requests <=64 KiB, nesting <=16, transaction deadline 25 seconds. Configuration switches are stored here; this contract does not claim external provider availability. GET with no query reads global/global; otherwise exact target_type and target_id. POST single global/enterprise or up to 128 distinct devices atomically; mixing kinds rejected. Null inherits, zero is explicit unlimited. CAS required per item; applied_revision is null until runtime ACK is proven.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope"
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelayBatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/console/remote-sessions": {
+      "get": {
+        "operationId": "getConsoleRemoteSessions",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Only current controller registrations with freshly checked parent/user, scope origin, target permission/revision, current grant, Native route/attachment/data generation and live memory binding are counted. Required current authority is revalidated per candidate using batches; exact global counters still require examining the candidate registrations. Metadata is fetched for the selected page, or streamed by unique device/subject pair for exact Unicode/literal search. Stable session-ID keyset cursors bind the query; legacy offset remains supported through the configured1500-session maximum and cannot be combined with a cursor. New creation timestamps are stored at issuance; legacy original-signature display evidence is verified only for returned rows and cached per runtime, never used as authority. Successful envelopes <=256KiB.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleRemotePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "deprecated": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1500
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/admin/console/password": {
+      "post": {
+        "operationId": "postConsolePassword",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Product-prefixed Global authority. Exact Host, independent administrator session and CSRF cookie; no ordinary-account elevation. No duplicate/unknown JSON fields or duplicate queries. Requests <=64 KiB, nesting <=16, transaction deadline 25 seconds. Configuration switches are stored here; this contract does not claim external provider availability.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope"
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordWrite"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/console/logout": {
+      "post": {
+        "operationId": "postConsoleLogout",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Product-prefixed Global authority. Exact Host, independent administrator session and CSRF cookie; no ordinary-account elevation. No duplicate/unknown JSON fields or duplicate queries. Requests <=64 KiB, nesting <=16, transaction deadline 25 seconds. Configuration switches are stored here; this contract does not claim external provider availability.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope"
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyWrite"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/console/user-enterprises": {
+      "get": {
+        "operationId": "getConsoleUserEnterprises",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Page one user's memberships and current roles. Cursor binds user, auth_version, search and direction; changed membership revision returns409. Role writes require current enterprise revision. Independent administrator authority and expiry rechecked per page. Successful page envelopes are limited to256KiB; oversized data fails503 before a success response is published. Automatic enterprise names may contain provider prefixes and256-byte identifiers; the unchanged write-name limit remains128 bytes.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleUserEnterprisePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/admin/console/enterprise-keys": {
+      "get": {
+        "operationId": "getConsoleEnterpriseKeys",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Page one enterprise's identifiers by(kind,key_value). Cursor binds parent, management revision, search and direction; changed revision returns409. Returns a fresh parent summary, never a full key preload. Independent administrator authority and expiry rechecked per page. Successful page envelopes are limited to256KiB; oversized data fails503 before a success response is published. Automatic enterprise names may contain provider prefixes and256-byte identifiers; the unchanged write-name limit remains128 bytes. Bounded legacy identifier kinds remain readable; this does not relax identifier kinds accepted by ownership writes.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleEnterpriseKeyPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "enterprise_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/admin/console/enterprise-key-owners": {
+      "post": {
+        "operationId": "postConsoleEnterpriseKeyOwners",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Read-only authenticated preview for an explicit edit. At most1024 distinct submitted identifiers within64KiB; actual ownership looked up in bounded batches, at most5 sampled names plus owner_count returned. No ownership mutation or authorization of later writes; enterprise write rechecks authority/revision. Successful preview envelopes are limited to256KiB.",
+        "responses": {
+          "200": {
+            "description": "Successful data envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnterpriseKeyOwnersPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query/body/Origin/CSRF"
+          },
+          "401": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "Missing authority resource"
+          },
+          "409": {
+            "description": "Revision conflict; reread before manual retry"
+          },
+          "429": {
+            "description": "Hash capacity or login rate exceeded"
+          },
+          "503": {
+            "description": "Authority unavailable; do not replay writes automatically"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnterpriseKeyOwnersRead"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "AdministratorSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-{product_id}_admin_session"
+      }
+    },
+    "schemas": {
+      "EnterpriseKey": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "email_domain",
+              "wecom_corp_id",
+              "feishu_tenant_key",
+              "dingtalk_corp_id"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ]
+      },
+      "EnterpriseWrite": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enterprise_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "keys": {
+            "type": "array",
+            "maxItems": 1024,
+            "items": {
+              "$ref": "#/components/schemas/EnterpriseKey"
+            }
+          }
+        },
+        "required": [
+          "enterprise_id",
+          "revision",
+          "name",
+          "keys"
+        ]
+      },
+      "RoleWrite": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enterprise_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "user_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "administrator": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enterprise_id",
+          "revision",
+          "user_id",
+          "administrator"
+        ]
+      },
+      "RelayWrite": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target_type": {
+            "enum": [
+              "global",
+              "enterprise",
+              "device"
+            ]
+          },
+          "target_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expected_revision": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "relay_limit_bps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1250000000
+          }
+        },
+        "required": [
+          "target_type",
+          "target_id",
+          "expected_revision",
+          "relay_limit_bps"
+        ]
+      },
+      "RelayBatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 128,
+            "items": {
+              "$ref": "#/components/schemas/RelayWrite"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "SMTP": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "from": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "tls_mode": {
+            "enum": [
+              "tls",
+              "starttls"
+            ]
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "from_name": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "from",
+          "tls_mode"
+        ]
+      },
+      "OIDC": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "client_id": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "client_secret": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "provider_hint": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32
+          }
+        },
+        "required": [
+          "issuer",
+          "client_id",
+          "client_secret",
+          "provider_hint",
+          "scopes"
+        ]
+      },
+      "PasswordWrite": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "old_password": {
+            "type": "string",
+            "maxLength": 72
+          },
+          "new_password": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 72
+          }
+        },
+        "required": [
+          "old_password",
+          "new_password"
+        ]
+      },
+      "EmptyWrite": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "Settings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "management_owned": {
+            "type": "boolean"
+          },
+          "email_registration_enabled": {
+            "type": "boolean"
+          },
+          "wecom_enabled": {
+            "type": "boolean"
+          },
+          "feishu_enabled": {
+            "type": "boolean"
+          },
+          "dingtalk_enabled": {
+            "type": "boolean"
+          },
+          "feishu_provider_hint": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "dingtalk_provider_hint": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "wecom": {
+            "$ref": "#/components/schemas/OIDC"
+          },
+          "smtp": {
+            "$ref": "#/components/schemas/SMTP"
+          }
+        },
+        "required": [
+          "email_registration_enabled",
+          "wecom_enabled",
+          "feishu_enabled",
+          "dingtalk_enabled",
+          "feishu_provider_hint",
+          "dingtalk_provider_hint",
+          "wecom",
+          "smtp"
+        ]
+      },
+      "SettingsWrite": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Settings"
+          },
+          "keep_smtp_password": {
+            "type": "boolean"
+          },
+          "keep_wecom_secret": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "settings",
+          "keep_smtp_password",
+          "keep_wecom_secret"
+        ]
+      },
+      "ConsoleEnterpriseSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "relay_limit_bps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "relay_limit_revision": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "array",
+            "maxItems": 0
+          },
+          "key_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "user_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "device_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "administrator": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "revision",
+          "relay_limit_bps",
+          "relay_limit_revision",
+          "keys",
+          "key_count",
+          "user_count",
+          "device_count",
+          "administrator"
+        ]
+      },
+      "ConsoleEnterprisePage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "$ref": "#/components/schemas/ConsoleEnterpriseSummary"
+                }
+              },
+              "next_cursor": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "previous_cursor": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "revision": {
+                "type": "string",
+                "maxLength": 20
+              }
+            },
+            "required": [
+              "items",
+              "next_cursor",
+              "previous_cursor",
+              "revision"
+            ]
+          },
+          "v": {
+            "type": "integer",
+            "const": 2
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "data",
+          "v",
+          "request_id"
+        ]
+      },
+      "ConsoleUserEnterprisePage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 512
+                    },
+                    "revision": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]{0,15}$"
+                    },
+                    "administrator": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "revision",
+                    "administrator"
+                  ]
+                }
+              },
+              "next_cursor": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "previous_cursor": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "revision": {
+                "type": "string",
+                "maxLength": 20
+              }
+            },
+            "required": [
+              "items",
+              "next_cursor",
+              "previous_cursor",
+              "revision"
+            ]
+          },
+          "v": {
+            "type": "integer",
+            "const": 2
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "data",
+          "v",
+          "request_id"
+        ]
+      },
+      "ConsoleEnterpriseKeyPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "$ref": "#/components/schemas/ConsoleStoredEnterpriseKey"
+                }
+              },
+              "next_cursor": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "previous_cursor": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "revision": {
+                "type": "string",
+                "maxLength": 20
+              },
+              "enterprise": {
+                "$ref": "#/components/schemas/ConsoleEnterpriseSummary"
+              }
+            },
+            "required": [
+              "items",
+              "next_cursor",
+              "previous_cursor",
+              "revision",
+              "enterprise"
+            ]
+          },
+          "v": {
+            "type": "integer",
+            "const": 2
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "data",
+          "v",
+          "request_id"
+        ]
+      },
+      "ConsoleUserDirectory": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "enterprises": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "enterprise_count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "enterprise_admin_count": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "enterprises",
+                    "enterprise_count",
+                    "enterprise_admin_count"
+                  ]
+                }
+              },
+              "next_cursor": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            "required": [
+              "items",
+              "next_cursor"
+            ]
+          },
+          "v": {
+            "type": "integer",
+            "const": 2
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "data",
+          "v",
+          "request_id"
+        ]
+      },
+      "ConsoleEnterprisePageQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        }
+      },
+      "ConsoleEnterpriseKeysQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "enterprise_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,19}$"
+          }
+        },
+        "required": [
+          "enterprise_id"
+        ]
+      },
+      "ConsoleUserEnterprisesQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "user_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,19}$"
+          }
+        },
+        "required": [
+          "user_id"
+        ]
+      },
+      "EnterpriseKeyOwnersRead": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enterprise_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "keys": {
+            "type": "array",
+            "maxItems": 1024,
+            "items": {
+              "$ref": "#/components/schemas/EnterpriseKey"
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "enterprise_id",
+          "keys"
+        ]
+      },
+      "EnterpriseKeyOwnersPreview": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 512
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                }
+              },
+              "owner_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1024
+              }
+            },
+            "required": [
+              "items",
+              "owner_count"
+            ]
+          },
+          "v": {
+            "type": "integer",
+            "const": 2
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "data",
+          "v",
+          "request_id"
+        ]
+      },
+      "ConsoleStoredEnterpriseKey": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Bounded stored metadata, including legacy kinds, remains readable. New ownership writes retain EnterpriseKey's four-kind allowlist.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ]
+      },
+      "ConsoleRemotePageQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1500
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        "not": {
+          "type": "object",
+          "properties": {
+            "offset": {},
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "offset",
+            "cursor"
+          ]
+        }
+      },
+      "ConsoleRemotePage": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 2
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "session_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "device_id": {
+                      "type": "string"
+                    },
+                    "device_name": {
+                      "type": "string"
+                    },
+                    "owner_name": {
+                      "type": "string"
+                    },
+                    "session_code": {
+                      "type": "string"
+                    },
+                    "sender": {
+                      "type": "string"
+                    },
+                    "started_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "duration_seconds": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "session_id",
+                    "device_id",
+                    "device_name",
+                    "owner_name",
+                    "session_code",
+                    "sender",
+                    "started_at",
+                    "duration_seconds"
+                  ]
+                }
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "has_more": {
+                "type": "boolean"
+              },
+              "device_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sender_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "next_cursor": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "previous_cursor": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            "required": [
+              "items",
+              "total",
+              "has_more",
+              "device_count",
+              "sender_count",
+              "next_cursor",
+              "previous_cursor"
+            ]
+          }
+        },
+        "required": [
+          "v",
+          "request_id",
+          "data"
+        ]
+      }
+    }
+  }
+}

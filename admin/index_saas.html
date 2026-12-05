@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN" data-product-name="__PRODUCT_NAME__">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title data-i18n="YooDesk远程控制">YooDesk远程控制</title>
+  <link rel="icon" href="./assets/product-icon.svg">
+  <link rel="stylesheet" href="./assets/saas.css?v=20261022-update-dot-2">
+  <script type="module" src="./assets/saas.js?v=20261022-update-dot-3"></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">__PRODUCT_NAME__</div>
+      <nav aria-label="主导航" data-i18n-aria-label="主导航">
+        <button id="nav-assist" class="nav-button active" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4M8 21h8M8 10h8m-3-3 3 3-3 3"/></svg><span data-i18n="远程协助">远程协助</span></button>
+        <button id="nav-devices" class="nav-button"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="13" height="13" rx="2"/><path d="M9 16v4M6 20h7"/><rect x="17" y="10" width="5" height="11" rx="1"/></svg><span data-i18n="设备">设备</span></button>
+        <button id="nav-permissions" class="nav-button" hidden><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg><span data-i18n="权限与设置">权限与设置</span></button>
+        <button id="nav-about" class="nav-button"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v7M12 7h.01"/></svg><span data-i18n="关于">关于</span><span id="about-update-dot" class="update-dot" hidden aria-hidden="true"></span></button>
+      </nav>
+      <button id="account-name" class="account-name" type="button" disabled title="点击登录" data-i18n-title="点击登录"><span data-i18n="未登录">未登录</span></button>
+    </aside>
+    <main>
+      <header class="page-header">
+        <div><h1 id="page-title"><span data-i18n="远程协助">远程协助</span></h1><p id="login-state" class="login-state" role="status"><span data-i18n="正在连接本机服务…">正在连接本机服务…</span></p></div>
+        <label class="language-control" for="language-select"><span data-i18n="语言">语言</span><select id="language-select" aria-label="语言" data-i18n-aria-label="语言"><option value="zh-CN" lang="zh-CN">简体中文</option><option value="zh-TW" lang="zh-TW">繁體中文</option><option value="en" lang="en">English</option></select></label>
+      </header>
+      <p id="error" class="error" role="alert" hidden></p>
+      <section id="assist-page" aria-labelledby="page-title">
+        <label class="assistance-switch"><input id="remote-access" type="checkbox" disabled><span data-i18n="远程协助本机">远程协助本机</span></label>
+        <div class="identity-card card">
+          <div class="session-block"><label><span data-i18n="会话码">会话码</span></label><div id="session-code" class="session-code">—</div></div>
+          <div class="password-block"><label for="password"><span data-i18n="密码">密码</span></label><div class="password-field"><input id="password" type="password" autocomplete="new-password" spellcheck="false" disabled><button id="password-visibility" class="eye-button" title="显示密码" data-i18n-title="显示密码" aria-label="显示密码" data-i18n-aria-label="显示密码" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.5-5 10-5 10 5 10 5-3.5 5-10 5S2 12 2 12Z" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.5"/></svg></button></div><div class="password-actions"><button id="save-password" disabled><span data-i18n="保存密码">保存密码</span></button><button id="copy-invitation" class="primary" disabled><span data-i18n="复制邀请信息">复制邀请信息</span></button></div></div>
+          <fieldset id="local-protocols" disabled>
+            <legend data-i18n="允许远程访问">允许远程访问</legend>
+            <label><input type="checkbox" data-protocol="desk"> Desk</label>
+            <label><input type="checkbox" data-protocol="ssh"> SSH</label>
+            <label><input type="checkbox" data-protocol="rdp"> RDP</label>
+            <label><input type="checkbox" data-protocol="vnc"> VNC</label>
+            <p id="local-settings-status" role="status"></p>
+          </fieldset>
+        </div>
+        <fieldset class="card quick-card"><legend><span data-i18n="快速连接">快速连接</span></legend><form id="connect-form"><input id="quick-target" type="text" placeholder="请输入IP或会话码" data-i18n-placeholder="请输入IP或会话码" aria-label="IP或会话码" data-i18n-aria-label="IP或会话码" list="quick-history" autocomplete="off" spellcheck="false"><datalist id="quick-history"></datalist><button class="primary" type="submit" id="quick-connect" disabled><span data-i18n="发起远程">发起远程</span></button></form></fieldset>
+      </section>
+      <section id="devices-page" hidden aria-labelledby="page-title">
+        <div class="device-toolbar"><button id="refresh-devices" disabled><span data-i18n="刷新">刷新</span></button></div>
+        <div id="device-list" class="card device-list" aria-live="polite"><p class="empty-state"><span data-i18n="登录后查看当前账号的全部设备。">登录后查看当前账号的全部设备。</span></p></div>
+      </section>
+      <section id="about-page" hidden aria-labelledby="page-title">
+        <div class="card about-hero"><img class="about-mark" src="./assets/product-icon.svg" width="68" height="68" alt="" aria-hidden="true"><div><h2 id="about-product"><span data-i18n="YooDesk远程控制">YooDesk远程控制</span></h2><p id="about-version"><span data-i18n="正在读取版本…">正在读取版本…</span></p></div></div>
+        <div class="card about-card"><h2><span data-i18n="软件更新">软件更新</span></h2><label><input id="update-automatic" type="checkbox"><span data-i18n="自动检查并下载更新">自动检查并下载更新</span></label><p class="hint"><span data-i18n="关闭管理页面后，自动检查和下载仍会在后台继续。安装更新会断开远程会话并重启服务。">关闭管理页面后，自动检查和下载仍会在后台继续。安装更新会断开远程会话并重启服务。</span></p><div class="dialog-actions"><button id="check-updates" class="primary"><span data-i18n="检查更新">检查更新</span></button><button id="install-update" class="primary" hidden><span data-i18n="立即更新">立即更新</span></button></div><progress id="update-progress" max="100" value="0" hidden></progress><p id="about-update-state" role="status"></p><pre id="update-notes" class="hint"></pre></div>
+      </section>
+      <section id="permissions-page" hidden aria-labelledby="page-title">
+        <div class="permission-toolbar" id="android-permission-toolbar" hidden>
+          <button id="permission-refresh" type="button"><span data-i18n="刷新状态">刷新状态</span></button>
+          <button id="permission-app-settings" type="button"><span data-i18n="打开应用设置">打开应用设置</span></button>
+        </div>
+        <p class="hint"><span data-i18n="请在本机完成授权。录屏用于共享画面，无障碍用于远程操作，系统授权需要您手动确认。">请在本机完成授权。录屏用于共享画面，无障碍用于远程操作，系统授权需要您手动确认。</span></p>
+        <div class="card permission-card"><div><h2><span data-i18n="屏幕共享">屏幕共享</span></h2><p id="capture-state" role="status"><span data-i18n="正在检查…">正在检查…</span></p><p class="hint"><span id="capture-hint" data-i18n="远程连接接入时会请求录屏授权，也可手动开启；系统停止共享后可能需要重新授权。">远程连接接入时会请求录屏授权，也可手动开启；系统停止共享后可能需要重新授权。</span></p></div><button id="permission-capture"><span data-i18n="开启录屏">开启录屏</span></button></div>
+        <div class="card permission-card"><div><h2><span data-i18n="远程操作">远程操作</span></h2><p id="accessibility-state" role="status"><span data-i18n="正在检查…">正在检查…</span></p><p class="hint"><span data-i18n="请在系统无障碍设置中开启本应用的输入服务，允许远程点击和手势。">请在系统无障碍设置中开启本应用的输入服务，允许远程点击和手势。</span></p></div><button id="permission-accessibility"><span data-i18n="无障碍设置">无障碍设置</span></button></div>
+        <div class="card permission-card"><div><h2><span data-i18n="电池优化">电池优化</span></h2><p id="battery-state" role="status"><span data-i18n="正在检查…">正在检查…</span></p><p class="hint"><span data-i18n="允许忽略电池优化可降低后台断连概率。">允许忽略电池优化可降低后台断连概率。</span></p></div><button id="permission-battery"><span data-i18n="设置电池优化">设置电池优化</span></button></div>
+        <div class="card permission-card"><div><h2><span data-i18n="允许后台耗电">允许后台耗电</span></h2><p><span data-i18n="请在系统设置中确认">请在系统设置中确认</span></p><p class="hint"><span data-i18n="请在系统电池设置中允许本应用后台耗电。根据系统提供的选项，选择“允许后台活动”“允许后台高耗电”或“不限制”。">请在系统电池设置中允许本应用后台耗电。根据系统提供的选项，选择“允许后台活动”“允许后台高耗电”或“不限制”。</span></p></div><button id="permission-background-power"><span data-i18n="设置后台耗电">设置后台耗电</span></button></div>
+        <div class="card permission-card"><div><h2><span data-i18n="通知与后台运行">通知与后台运行</span></h2><p id="notification-state" role="status"><span data-i18n="正在检查…">正在检查…</span></p><p class="hint"><span data-i18n="请允许通知，并按手机厂商设置开启自启动、允许后台运行；必要时在最近任务中锁定应用。">请允许通知，并按手机厂商设置开启自启动、允许后台运行；必要时在最近任务中锁定应用。</span></p></div><button id="permission-notification"><span data-i18n="应用设置">应用设置</span></button></div>
+      </section>
+    </main>
+  </div>
+  <dialog id="remark-dialog"><form id="remark-form"><h2><span data-i18n="修改备注">修改备注</span></h2><label for="remark-input" id="remark-label"><span data-i18n="设备备注">设备备注</span></label><input id="remark-input" maxlength="256" autocomplete="off"><p class="hint"><span data-i18n="备注同步到当前账号的全部设备；最多 256 字节，留空可删除备注。">备注同步到当前账号的全部设备；最多 256 字节，留空可删除备注。</span></p><div class="dialog-actions"><button type="button" id="remark-cancel"><span data-i18n="取消">取消</span></button><button id="remark-save" class="primary" type="submit"><span data-i18n="保存">保存</span></button></div></form></dialog>
+  <dialog id="login-dialog"><h2><span data-i18n="登录 YooDesk">登录 YooDesk</span></h2><p id="login-instructions"><span data-i18n="正在准备登录…">正在准备登录…</span></p><a id="authorization-link" target="_blank" rel="noopener noreferrer" hidden><span data-i18n="打开登录页面">打开登录页面</span></a><p class="hint"><span data-i18n="请在浏览器完成企业微信或邮箱登录，完成后返回此页面。">请在浏览器完成企业微信或邮箱登录，完成后返回此页面。</span></p><div class="dialog-actions"><button id="cancel-login"><span data-i18n="取消登录">取消登录</span></button></div></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,285 @@
+{
+  "valid": [
+    {
+      "from_global": false,
+      "frame": {
+        "v": 2,
+        "plane": "edge",
+        "type": "device_revoke_ack",
+        "node_id": "edge-a",
+        "boot_id": "0123456789abcdef0123456789abcdef",
+        "connection_generation": "0123456789abcdef0123456789abcdef",
+        "request_id": "0123456789abcdef0123456789abcdef",
+        "payload": {
+          "device_id": "device",
+          "route_epoch": 1,
+          "connector_generation": "1",
+          "status": "closed"
+        }
+      }
+    },
+    {
+      "from_global": false,
+      "frame": {
+        "v": 2,
+        "plane": "edge",
+        "type": "device_revoke_ack",
+        "node_id": "edge-a",
+        "boot_id": "0123456789abcdef0123456789abcdef",
+        "connection_generation": "0123456789abcdef0123456789abcdef",
+        "request_id": "0123456789abcdef0123456789abcdef",
+        "payload": {
+          "device_id": "device",
+          "route_epoch": 1,
+          "connector_generation": "1",
+          "status": "absent"
+        }
+      }
+    },
+    {
+      "from_global": false,
+      "frame": {
+        "v": 2,
+        "plane": "edge",
+        "type": "device_revoke_ack",
+        "node_id": "edge-a",
+        "boot_id": "0123456789abcdef0123456789abcdef",
+        "connection_generation": "0123456789abcdef0123456789abcdef",
+        "request_id": "0123456789abcdef0123456789abcdef",
+        "payload": {
+          "device_id": "device",
+          "route_epoch": 1,
+          "connector_generation": "1",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "from_global": true,
+      "frame": {
+        "v": 2,
+        "plane": "edge",
+        "type": "device_revoke",
+        "node_id": "edge-a",
+        "boot_id": "0123456789abcdef0123456789abcdef",
+        "connection_generation": "0123456789abcdef0123456789abcdef",
+        "request_id": "0123456789abcdef0123456789abcdef",
+        "payload": {
+          "device_id": "device",
+          "route_epoch": 1,
+          "connector_generation": "1"
+        }
+      }
+    },
+    {
+      "from_global": false,
+      "frame": {
+        "v": 2,
+        "plane": "edge",
+        "type": "hello",
+        "node_id": "edge-a",
+        "boot_id": "0123456789abcdef0123456789abcdef",
+        "connection_generation": "",
+        "request_id": "0123456789abcdef0123456789abcdef",
+        "payload": {
+          "services": [
+            "gateway"
+          ],
+          "site_id": "site-a",
+          "device_revoke": true,
+          "device_revoke_ack": true
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "v": 2,
+      "plane": "edge",
+      "type": "device_revoke_ack",
+      "node_id": "edge-a",
+      "boot_id": "0123456789abcdef0123456789abcdef",
+      "connection_generation": "0123456789abcdef0123456789abcdef",
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "payload": {
+        "device_id": "device",
+        "route_epoch": 1,
+        "connector_generation": "1",
+        "status": "written"
+      }
+    },
+    {
+      "v": 2,
+      "plane": "edge",
+      "type": "device_revoke_ack",
+      "node_id": "edge-a",
+      "boot_id": "0123456789abcdef0123456789abcdef",
+      "connection_generation": "0123456789abcdef0123456789abcdef",
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "payload": {
+        "device_id": "device",
+        "route_epoch": 0,
+        "connector_generation": "1",
+        "status": "closed"
+      }
+    },
+    {
+      "v": 2,
+      "plane": "edge",
+      "type": "device_revoke_ack",
+      "node_id": "edge-a",
+      "boot_id": "0123456789abcdef0123456789abcdef",
+      "connection_generation": "0123456789abcdef0123456789abcdef",
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "payload": {
+        "device_id": "device",
+        "route_epoch": 9007199254740992,
+        "connector_generation": "1",
+        "status": "closed"
+      }
+    },
+    {
+      "v": 2,
+      "plane": "edge",
+      "type": "device_revoke_ack",
+      "node_id": "edge-a",
+      "boot_id": "0123456789abcdef0123456789abcdef",
+      "connection_generation": "0123456789abcdef0123456789abcdef",
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "payload": {
+        "device_id": "device",
+        "route_epoch": 1.1,
+        "connector_generation": "1",
+        "status": "closed"
+      }
+    },
+    {
+      "v": 2,
+      "plane": "edge",
+      "type": "device_revoke_ack",
+      "node_id": "edge-a",
+      "boot_id": "0123456789abcdef0123456789abcdef",
+      "connection_generation": "0123456789abcdef0123456789abcdef",
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "payload": {
+        "device_id": "device",
+        "route_epoch": 1,
+        "connector_generation": "0",
+        "status": "closed"
+      }
+    },
+    {
+      "v": 2,
+      "plane": "edge",
+      "type": "device_revoke_ack",
+      "node_id": "edge-a",
+      "boot_id": "0123456789abcdef0123456789abcdef",
+      "connection_generation": "0123456789abcdef0123456789abcdef",
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "payload": {
+        "device_id": "",
+        "route_epoch": 1,
+        "connector_generation": "1",
+        "status": "closed"
+      }
+    },
+    {
+      "v": 1,
+      "plane": "edge",
+      "type": "device_revoke_ack",
+      "node_id": "edge-a",
+      "boot_id": "0123456789abcdef0123456789abcdef",
+      "connection_generation": "0123456789abcdef0123456789abcdef",
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "payload": {
+        "device_id": "device",
+        "route_epoch": 1,
+        "connector_generation": "1",
+        "status": "closed"
+      }
+    },
+    {
+      "v": 2,
+      "plane": "ice",
+      "type": "device_revoke_ack",
+      "node_id": "edge-a",
+      "boot_id": "0123456789abcdef0123456789abcdef",
+      "connection_generation": "0123456789abcdef0123456789abcdef",
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "payload": {
+        "device_id": "device",
+        "route_epoch": 1,
+        "connector_generation": "1",
+        "status": "closed"
+      }
+    },
+    {
+      "v": 2,
+      "plane": "edge",
+      "type": "device_revoke_ack",
+      "node_id": "edge-a",
+      "boot_id": "0123456789abcdef0123456789abcdef",
+      "connection_generation": "0123456789abcdef0123456789abcdef",
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "payload": {
+        "route_epoch": 1,
+        "connector_generation": "1",
+        "status": "closed"
+      }
+    },
+    {
+      "v": 2,
+      "plane": "edge",
+      "type": "device_revoke_ack",
+      "node_id": "edge-a",
+      "boot_id": "0123456789abcdef0123456789abcdef",
+      "connection_generation": "0123456789abcdef0123456789abcdef",
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "payload": {
+        "device_id": "device",
+        "route_epoch": 1,
+        "connector_generation": "1",
+        "status": "closed",
+        "acknowledged": true
+      }
+    },
+    {
+      "v": 2,
+      "plane": "edge",
+      "type": "hello",
+      "node_id": "edge-a",
+      "boot_id": "0123456789abcdef0123456789abcdef",
+      "connection_generation": "",
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "payload": {
+        "services": [
+          "gateway"
+        ],
+        "site_id": "site-a",
+        "device_revoke_ack": true
+      }
+    },
+    {
+      "v": 2,
+      "plane": "edge",
+      "type": "hello",
+      "node_id": "edge-a",
+      "boot_id": "0123456789abcdef0123456789abcdef",
+      "connection_generation": "",
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "payload": {
+        "services": [
+          "gateway"
+        ],
+        "site_id": "site-a",
+        "device_revoke": true,
+        "device_revoke_ack": false
+      }
+    }
+  ],
+  "invalid_raw": [
+    "{\"v\":2,\"plane\":\"edge\",\"type\":\"device_revoke_ack\",\"node_id\":\"edge-a\",\"boot_id\":\"0123456789abcdef0123456789abcdef\",\"connection_generation\":\"0123456789abcdef0123456789abcdef\",\"request_id\":\"0123456789abcdef0123456789abcdef\",\"payload\":{\"device_id\":\"device\",\"route_epoch\":1,\"connector_generation\":\"1\",\"status\":\"closed\",\"status\":\"pending\"}}",
+    "{\"v\":2e300,\"plane\":\"edge\",\"type\":\"device_revoke_ack\",\"node_id\":\"edge-a\",\"boot_id\":\"0123456789abcdef0123456789abcdef\",\"connection_generation\":\"0123456789abcdef0123456789abcdef\",\"request_id\":\"0123456789abcdef0123456789abcdef\",\"payload\":{\"device_id\":\"device\",\"route_epoch\":1,\"connector_generation\":\"1\",\"status\":\"closed\"}}",
+    "{\"v\":2,\"v\":1,\"plane\":\"edge\",\"type\":\"device_revoke_ack\",\"node_id\":\"edge-a\",\"boot_id\":\"0123456789abcdef0123456789abcdef\",\"connection_generation\":\"0123456789abcdef0123456789abcdef\",\"request_id\":\"0123456789abcdef0123456789abcdef\",\"payload\":{\"device_id\":\"device\",\"route_epoch\":1,\"connector_generation\":\"1\",\"status\":\"closed\"}}"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "cases": [
+    {"request":{"action":"video.codecs","video_codecs":["h264","av1"]},"schema_valid":true,"current":["av1","h264"],"accepted":false},
+    {"request":{"action":"video.codecs","video_codecs":["h264"]},"schema_valid":true,"current":["av1","h264"],"accepted":true},
+    {"request":{"action":"video.codecs","video_codecs":["h264"]},"schema_valid":true,"current":["h264"],"accepted":true},
+    {"request":{"action":"video.codecs","video_codecs":["av1"]},"schema_valid":true,"current":["h264"],"accepted":false},
+    {"request":{"action":"video.codecs","video_codecs":["h264"]},"schema_valid":true,"current":null,"accepted":false},
+    {"request":{"action":"video.codecs","video_codecs":[]},"schema_valid":false},
+    {"request":{"action":"video.codecs","video_codecs":["h264","h264"]},"schema_valid":false},
+    {"request":{"action":"video.codecs","video_codecs":["vp9"]},"schema_valid":false},
+    {"request":{"action":"video.codecs","video_codecs":null},"schema_valid":false},
+    {"request":{"action":"video.codecs","video_codecs":["h264"],"conn":1},"schema_valid":false},
+    {"request":{"action":"video.codecs"},"schema_valid":false}
+  ]
+}

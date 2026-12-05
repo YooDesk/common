@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN" data-machine-name="__MACHINE_NAME__" data-machine-ip="__MACHINE_IP__" data-product-id="__PRODUCT_ID__" data-product-name="__PRODUCT_NAME__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__PRODUCT_NAME__ 本机桌面</title>
+<link rel="icon" href="../assets/product-icon">
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body class="login-required auth-pending">
+<header id="toolbar" class="bar" aria-label="远程桌面工具栏">
+  <button id="toolbar-drag" class="drag-handle" type="button" title="拖动工具栏" aria-label="拖动工具栏"><span></span></button>
+  <button id="toolbar-pin" type="button" class="icon-tool" title="固定工具栏" aria-label="固定工具栏" aria-pressed="false">固定工具栏</button>
+  <div class="brand-wrap">
+    <button id="brand" class="brand" type="button" aria-label="__PRODUCT_NAME__ 连接信息" aria-describedby="connection-info"><img src="../assets/product-icon" alt=""><span>__PRODUCT_NAME__</span></button>
+    <div id="connection-info" class="connection-info" role="tooltip">
+      <span id="status" class="status">未连接</span>
+      <span id="transport-info" class="video-stats">正在检测连接通道</span>
+      <span id="video-stats" class="video-stats">等待连接</span>
+      <span id="video-detail" class="video-stats"></span>
+      <button id="connection-diagnostics" type="button">导出诊断日志</button>
+      <p id="message" class="message" role="status"></p>
+    </div>
+  </div>
+  <span class="divider"></span>
+  <label class="display-picker" title="选择远程显示器"><select id="display" aria-label="显示器"></select></label>
+  <select id="mode" class="mode-picker" aria-label="操作模式"><option value="control">控制</option><option value="view">只看</option></select>
+  <span class="divider"></span>
+  <button id="audio" type="button" class="icon-tool" hidden title="声音开关">开启声音</button>
+  <button id="privacy" type="button" class="icon-tool" hidden title="隐私屏开关">开启隐私屏</button>
+  <button id="files" type="button" class="icon-tool" hidden title="文件传输">文件</button>
+  <button id="chat" type="button" class="icon-tool" hidden title="聊天" aria-label="聊天" aria-pressed="false">聊天</button>
+  <button id="fit" type="button" class="icon-tool" title="切换原始尺寸" aria-pressed="true">适应窗口</button>
+  <button id="fullscreen" type="button" class="icon-tool" title="全屏">全屏</button>
+  <button id="record" type="button" class="icon-tool" aria-label="录屏" title="录屏" data-record-canvas="canvas#screen" data-record-name="rustdesk" disabled>录屏</button>
+  <button id="screenshot" type="button" class="icon-tool" aria-label="截图" title="保存当前画面为PNG" disabled>截图</button>
+  <span class="divider"></span>
+  <button id="logout" type="button" class="icon-tool" title="退出登录">退出</button>
+</header>
+<div id="toolbar-reveal" aria-hidden="true"></div>
+<main>
+  <section id="chat-panel" class="file-panel chat-panel" hidden aria-label="聊天">
+    <div class="drawer-heading"><strong>聊天</strong><button id="chat-close" type="button" aria-label="关闭聊天">×</button></div>
+    <div id="chat-log" role="log" aria-live="polite"></div>
+    <form id="chat-form"><textarea id="chat-input" aria-label="聊天消息" maxlength="4096" rows="2" placeholder="输入消息"></textarea><button id="chat-send" type="submit" disabled>发送</button></form>
+    <p id="chat-error" role="status"></p>
+  </section>
+  <section id="file-panel" class="file-panel" hidden aria-label="文件传输">
+    <div class="drawer-heading"><strong>文件传输</strong><button id="file-close" type="button" title="关闭文件面板">×</button></div>
+    <div class="file-location-label"><span>当前目录</span><button id="file-default" type="button">默认存储位置</button><button id="file-refresh" type="button" aria-label="刷新目录">刷新</button></div>
+    <nav id="file-path" class="file-breadcrumbs" aria-label="当前目录" data-path=""></nav>
+    <p id="file-error" role="status" aria-live="polite"></p>
+    <div id="file-browser">
+      <label id="file-drop" class="upload-label"><strong>选择文件或拖到这里上传</strong><span>可一次选择多个文件 · 上传到 <span id="file-drop-path">根目录</span></span><input id="file-upload" type="file" multiple aria-label="选择上传文件"></label>
+      <div class="file-list-heading"><input id="file-filter" type="search" aria-label="筛选文件" placeholder="筛选当前目录"><span id="file-count">0 项</span></div>
+      <div class="file-create"><button id="file-new" type="button">新建文件</button><button id="file-mkdir" type="button">新建文件夹</button></div>
+      <ul id="file-list" aria-label="远程目录内容"></ul>
+    </div>
+    <div class="file-transfers">
+      <div class="transfer-row"><strong>传输任务</strong><div><button id="file-clear" type="button">清除记录</button><button id="file-cancel" type="button" disabled>全部取消</button></div></div>
+      <p id="file-status" role="status" aria-live="polite">选择或拖入文件开始传输</p>
+      <progress id="file-progress" value="0" max="100" aria-label="当前文件传输进度"></progress>
+      <ul id="file-tasks" aria-label="传输队列"></ul>
+    </div>
+  </section>
+  <dialog id="file-dialog" aria-labelledby="file-dialog-title">
+    <form id="file-dialog-form">
+      <strong id="file-dialog-title"></strong>
+      <p id="file-dialog-description"></p>
+      <label id="file-name-label" for="file-name">名称</label>
+      <input id="file-name" maxlength="255" autocomplete="off">
+      <p id="file-dialog-error" role="status"></p>
+      <div class="file-dialog-buttons"><button id="file-dialog-cancel" type="button">取消</button><button id="file-dialog-submit" type="submit">确定</button></div>
+    </form>
+  </dialog>
+  <div id="stage" class="stage">
+    <div class="viewport">
+      <canvas id="screen" width="1280" height="720" inputmode="none" aria-label="远程桌面"></canvas>
+      <canvas id="overlay" width="1280" height="720" aria-hidden="true"></canvas>
+    </div>
+  </div>
+</main>
+<section id="login" class="login">
+  <h1>正在连接</h1>
+  <p>正在验证访问权限，请稍候…</p>
+  <label for="credential">访问密码</label>
+  <form id="login-form">
+    <input id="credential" type="password" autocomplete="current-password" required minlength="6" placeholder="输入访问密码">
+    <button type="submit" disabled>登录</button>
+  </form>
+  <p id="login-error" class="error"></p>
+</section>
+<script src="../assets/audio-output.js"></script>
+<script src="../assets/desk-files.js"></script>
+<script src="../assets/desk-extensions.js"></script>
+<script src="../assets/desk-clipboard.js"></script>
+<script src="../assets/desk-chat.js"></script>
+<script src="../assets/recording.js" type="module"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>
+

@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="zh-CN" data-product-id="__PRODUCT_ID__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>__PRODUCT_NAME__ 本机管理</title><link rel="icon" href="assets/product-icon"><link rel="stylesheet" href="assets/admin.css"></head><body>
+<header><a class="brand" href="./"><img src="assets/product-icon" alt="">__PRODUCT_NAME__</a><span>本机管理</span><span id="connection-state" class="state">连接中</span></header>
+<main><aside><h1>聊天</h1><select id="conversation" aria-label="聊天会话"></select><p id="empty">等待远程接入</p></aside>
+<section class="card" aria-label="聊天"><div class="card-heading"><strong>聊天</strong><button id="refresh" type="button">刷新</button></div><div id="chat-log" role="log" aria-live="polite"></div><form id="chat-form"><textarea id="chat-input" aria-label="聊天消息" maxlength="4096" placeholder="输入消息" rows="2"></textarea><button id="chat-send" type="submit">发送</button></form><p id="chat-error" role="status"></p></section></main><script src="assets/admin.js"></script></body></html>

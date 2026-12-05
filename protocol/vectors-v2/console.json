@@ -1,0 +1,1742 @@
+{
+  "valid": [
+    {
+      "schema": "RelayBatch",
+      "value": {
+        "items": [
+          {
+            "target_type": "global",
+            "target_id": "global",
+            "expected_revision": "1",
+            "relay_limit_bps": null
+          }
+        ]
+      }
+    },
+    {
+      "schema": "RoleWrite",
+      "value": {
+        "enterprise_id": "enterprise-a",
+        "revision": "2",
+        "user_id": "user-a",
+        "administrator": true
+      }
+    },
+    {
+      "schema": "EnterpriseWrite",
+      "value": {
+        "enterprise_id": "enterprise-a",
+        "revision": "2",
+        "name": "Enterprise",
+        "keys": []
+      }
+    },
+    {
+      "schema": "EnterpriseKeyOwnersRead",
+      "value": {
+        "enterprise_id": "enterprise-a",
+        "keys": [
+          {
+            "kind": "wecom_corp_id",
+            "value": "corp-a"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "EnterpriseKeyOwnersRead",
+      "value": {
+        "enterprise_id": "enterprise-a",
+        "keys": []
+      }
+    },
+    {
+      "schema": "ConsoleEnterprisePageQuery",
+      "value": {
+        "q": "Enterprise",
+        "limit": 100,
+        "cursor": ""
+      }
+    },
+    {
+      "schema": "ConsoleEnterpriseKeysQuery",
+      "value": {
+        "enterprise_id": "enterprise-a",
+        "limit": 50,
+        "revision": "1"
+      }
+    },
+    {
+      "schema": "ConsoleUserEnterprisesQuery",
+      "value": {
+        "user_id": "user-a",
+        "limit": 25
+      }
+    },
+    {
+      "schema": "ConsoleEnterprisePage",
+      "value": {
+        "data": {
+          "items": [
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            }
+          ],
+          "next_cursor": "",
+          "previous_cursor": "",
+          "revision": ""
+        },
+        "v": 2,
+        "request_id": "console-vector-request"
+      }
+    },
+    {
+      "schema": "ConsoleUserDirectory",
+      "value": {
+        "data": {
+          "items": [
+            {
+              "id": "user-a",
+              "enterprises": [],
+              "enterprise_count": 1100,
+              "enterprise_admin_count": 1
+            }
+          ],
+          "next_cursor": ""
+        },
+        "v": 2,
+        "request_id": "console-vector-request"
+      }
+    },
+    {
+      "schema": "ConsoleUserEnterprisePage",
+      "value": {
+        "data": {
+          "items": [
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "administrator": true
+            }
+          ],
+          "next_cursor": "",
+          "previous_cursor": "",
+          "revision": "1"
+        },
+        "v": 2,
+        "request_id": "console-vector-request"
+      }
+    },
+    {
+      "schema": "ConsoleEnterpriseKeyPage",
+      "value": {
+        "data": {
+          "items": [
+            {
+              "kind": "wecom_corp_id",
+              "value": "corp-a"
+            }
+          ],
+          "next_cursor": "",
+          "previous_cursor": "",
+          "revision": "1",
+          "enterprise": {
+            "id": "enterprise-a",
+            "name": "Enterprise",
+            "revision": "1",
+            "relay_limit_bps": null,
+            "relay_limit_revision": "1",
+            "keys": [],
+            "key_count": 1101,
+            "user_count": 100,
+            "device_count": 100,
+            "administrator": false
+          }
+        },
+        "v": 2,
+        "request_id": "console-vector-request"
+      }
+    },
+    {
+      "schema": "EnterpriseKeyOwnersPreview",
+      "value": {
+        "data": {
+          "items": [
+            {
+              "id": "enterprise-b",
+              "name": "Other enterprise"
+            }
+          ],
+          "owner_count": 1024
+        },
+        "v": 2,
+        "request_id": "console-vector-request"
+      }
+    },
+    {
+      "schema": "ConsoleEnterprisePage",
+      "value": {
+        "data": {
+          "items": [
+            {
+              "id": "enterprise-a",
+              "name": "企业微信 · aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            }
+          ],
+          "next_cursor": "",
+          "previous_cursor": "",
+          "revision": ""
+        },
+        "v": 2,
+        "request_id": "console-vector-request"
+      }
+    },
+    {
+      "schema": "ConsoleEnterpriseKeyPage",
+      "value": {
+        "data": {
+          "items": [
+            {
+              "kind": "corp",
+              "value": "legacy-0000"
+            }
+          ],
+          "next_cursor": "",
+          "previous_cursor": "",
+          "revision": "1",
+          "enterprise": {
+            "id": "enterprise-a",
+            "name": "Enterprise",
+            "revision": "1",
+            "relay_limit_bps": null,
+            "relay_limit_revision": "1",
+            "keys": [],
+            "key_count": 1101,
+            "user_count": 100,
+            "device_count": 100,
+            "administrator": false
+          }
+        },
+        "v": 2,
+        "request_id": "console-vector-request"
+      }
+    },
+    {
+      "schema": "ConsoleRemotePageQuery",
+      "value": {
+        "limit": 100,
+        "offset": 1200
+      }
+    },
+    {
+      "schema": "ConsoleRemotePageQuery",
+      "value": {
+        "limit": 50,
+        "cursor": "opaque",
+        "q": "équipe %"
+      }
+    },
+    {
+      "schema": "ConsoleRemotePage",
+      "value": {
+        "v": 2,
+        "request_id": "remote-request",
+        "data": {
+          "items": [],
+          "total": 0,
+          "has_more": false,
+          "device_count": 0,
+          "sender_count": 0,
+          "next_cursor": "",
+          "previous_cursor": ""
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "schema": "RelayBatch",
+      "value": {
+        "items": []
+      }
+    },
+    {
+      "schema": "RelayBatch",
+      "value": {
+        "items": [
+          {
+            "target_type": "global",
+            "target_id": "global",
+            "expected_revision": "1"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "RoleWrite",
+      "value": {
+        "enterprise_id": "enterprise-a",
+        "user_id": "user-a",
+        "administrator": true
+      }
+    },
+    {
+      "schema": "SettingsWrite",
+      "value": {}
+    },
+    {
+      "schema": "EnterpriseKeyOwnersRead",
+      "value": {
+        "enterprise_id": "enterprise-a",
+        "keys": null
+      }
+    },
+    {
+      "schema": "EnterpriseKeyOwnersRead",
+      "value": {
+        "enterprise_id": "enterprise-a",
+        "keys": [
+          {
+            "kind": "wecom_corp_id",
+            "value": "corp-a"
+          },
+          {
+            "kind": "wecom_corp_id",
+            "value": "corp-a"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "EnterpriseKeyOwnersRead",
+      "value": {
+        "enterprise_id": "enterprise-a",
+        "keys": [],
+        "unexpected": true
+      }
+    },
+    {
+      "schema": "ConsoleEnterprisePageQuery",
+      "value": {
+        "limit": 101
+      }
+    },
+    {
+      "schema": "ConsoleEnterprisePageQuery",
+      "value": {
+        "limit": 0
+      }
+    },
+    {
+      "schema": "ConsoleEnterpriseKeysQuery",
+      "value": {
+        "user_id": "user-a"
+      }
+    },
+    {
+      "schema": "ConsoleUserEnterprisesQuery",
+      "value": {
+        "user_id": "user-a",
+        "cursor": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "schema": "ConsoleEnterprisePage",
+      "value": {
+        "data": {
+          "items": [
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            },
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            }
+          ],
+          "next_cursor": "",
+          "previous_cursor": "",
+          "revision": ""
+        },
+        "v": 2,
+        "request_id": "console-vector-request"
+      }
+    },
+    {
+      "schema": "ConsoleEnterprisePage",
+      "value": {
+        "data": {
+          "items": [
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [
+                {
+                  "kind": "wecom_corp_id",
+                  "value": "preloaded"
+                }
+              ],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            }
+          ],
+          "next_cursor": "",
+          "previous_cursor": "",
+          "revision": ""
+        },
+        "v": 2,
+        "request_id": "console-vector-request"
+      }
+    },
+    {
+      "schema": "ConsoleUserDirectory",
+      "value": {
+        "data": {
+          "items": [
+            {
+              "id": "user-a",
+              "enterprises": [
+                {
+                  "id": "enterprise-a",
+                  "name": "Enterprise",
+                  "revision": "1",
+                  "relay_limit_bps": null,
+                  "relay_limit_revision": "1",
+                  "keys": [],
+                  "key_count": 1101,
+                  "user_count": 100,
+                  "device_count": 100,
+                  "administrator": false
+                }
+              ],
+              "enterprise_count": 1,
+              "enterprise_admin_count": 0
+            }
+          ],
+          "next_cursor": ""
+        },
+        "v": 2,
+        "request_id": "console-vector-request"
+      }
+    },
+    {
+      "schema": "EnterpriseKeyOwnersPreview",
+      "value": {
+        "data": {
+          "items": [
+            {
+              "id": "enterprise-0",
+              "name": "Enterprise"
+            },
+            {
+              "id": "enterprise-1",
+              "name": "Enterprise"
+            },
+            {
+              "id": "enterprise-2",
+              "name": "Enterprise"
+            },
+            {
+              "id": "enterprise-3",
+              "name": "Enterprise"
+            },
+            {
+              "id": "enterprise-4",
+              "name": "Enterprise"
+            },
+            {
+              "id": "enterprise-5",
+              "name": "Enterprise"
+            }
+          ],
+          "owner_count": 6
+        },
+        "v": 2,
+        "request_id": "console-vector-request"
+      }
+    },
+    {
+      "schema": "ConsoleEnterprisePage",
+      "value": {
+        "data": {
+          "items": [
+            {
+              "id": "enterprise-a",
+              "name": "Enterprise",
+              "revision": "1",
+              "relay_limit_bps": null,
+              "relay_limit_revision": "1",
+              "keys": [],
+              "key_count": 1101,
+              "user_count": 100,
+              "device_count": 100,
+              "administrator": false
+            }
+          ],
+          "next_cursor": "",
+          "previous_cursor": "",
+          "revision": ""
+        },
+        "v": 2
+      }
+    },
+    {
+      "schema": "EnterpriseKeyOwnersRead",
+      "value": {
+        "enterprise_id": "enterprise-a",
+        "keys": [
+          {
+            "kind": "corp",
+            "value": "legacy-0000"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "ConsoleRemotePageQuery",
+      "value": {
+        "offset": 1501
+      }
+    },
+    {
+      "schema": "ConsoleRemotePageQuery",
+      "value": {
+        "offset": 0,
+        "cursor": "opaque"
+      }
+    },
+    {
+      "schema": "ConsoleRemotePageQuery",
+      "value": {
+        "limit": 101
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:raccess:edge-control:v2",
+  "allOf": [
+    {
+      "$ref": "urn:raccess:node-control:v2"
+    },
+    {
+      "properties": {
+        "plane": {
+          "const": "edge"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+<dialog id="connection-dialog" aria-labelledby="connection-title">
+  <form id="connection-form">
+    <h2 id="connection-title">新建连接</h2>
+    <label
+      >连接名称<input
+        id="connection-label"
+        required
+        maxlength="128"
+        autocomplete="off"
+    /></label>
+    <div class="connection-address">
+      <label
+        >主机地址<input
+          id="connection-host"
+          required
+          maxlength="253"
+          placeholder="IP 地址或主机名"
+          autocomplete="off" /></label
+      ><label
+        >端口<input
+          id="connection-port"
+          type="number"
+          required
+          min="1"
+          max="65535"
+      /></label>
+    </div>
+    <div id="connection-vnc-fields" hidden>
+      <label
+        >默认VNC用户名（可选）<input
+          id="connection-vnc-username"
+          maxlength="128"
+          autocomplete="username"
+      /></label>
+    </div>
+    <div id="connection-ssh-fields">
+      <label
+        >SSH 用户名<input
+          id="connection-username"
+          maxlength="128"
+          autocomplete="username"
+      /></label>
+      <label
+        >服务器指纹（可选）<input
+          id="connection-fingerprint"
+          placeholder="SHA256:…；留空时连接时确认"
+          autocomplete="off"
+      /></label>
+      <label
+        >文件根目录<input id="connection-root" value="/" placeholder="/"
+      /></label>
+      <label
+        >跳板机<select id="connection-jump">
+          <option value="">选择已保存的 SSH 连接</option>
+        </select></label
+      ><button id="connection-add-jump" type="button">添加跳板</button>
+      <ol id="connection-jumps" aria-label="按顺序经过的跳板机"></ol>
+    </div>
+    <div id="connection-rdp-fields" hidden>
+      <label
+        >默认RDP用户名（可选）<input
+          id="connection-rdp-username"
+          maxlength="128"
+          autocomplete="username" /></label
+      ><label
+        >域 / 计算机名（可选）<input
+          id="connection-domain"
+          maxlength="253"
+          autocomplete="off" /></label
+      ><label
+        >证书SHA256指纹（可选）<input
+          id="connection-certificate"
+          maxlength="95"
+          placeholder="64位十六进制；留空时验证或确认"
+          autocomplete="off"
+      /></label>
+    </div>
+    <p class="drawer-hint">保存主机配置，密码或私钥在连接时输入。</p>
+    <p id="connection-error" class="error" role="alert"></p>
+    <div class="dialog-actions">
+      <button id="connection-delete" class="danger" type="button" hidden>
+        删除连接</button
+      ><span class="tools-spacer"></span
+      ><button id="connection-cancel" type="button">取消</button
+      ><button id="connection-save" type="submit">保存并连接</button>
+    </div>
+  </form>
+</dialog>

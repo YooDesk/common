@@ -1,0 +1,209 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-product-id="__PRODUCT_ID__"
+  data-product-name="__PRODUCT_NAME__"
+  data-capability="rdp"
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>__PRODUCT_NAME__-RDP</title>
+    <link rel="icon" href="../assets/product-icon" />
+    <link rel="stylesheet" href="../assets/app.css" />
+    <link rel="stylesheet" href="../assets/remote.css" />
+  </head>
+  <body class="login-required rdp-viewer">
+    <header id="toolbar" class="bar" aria-label="远程桌面工具栏">
+      <button
+        id="toolbar-drag"
+        class="drag-handle"
+        title="拖动工具栏"
+        aria-label="拖动工具栏"
+      >
+        <span></span>
+      </button>
+      <button
+        id="toolbar-pin"
+        class="icon-tool"
+        title="固定工具栏"
+        aria-label="固定工具栏"
+        aria-pressed="false"
+      >
+        固定
+      </button>
+      <div class="brand-wrap">
+        <button id="brand" class="brand" aria-label="__PRODUCT_NAME__ 连接信息">
+          <img src="../assets/product-icon" alt="" /><span
+            >__PRODUCT_NAME__</span
+          >
+        </button>
+        <div class="connection-info" role="tooltip">
+          <span id="status" class="status">选择目标后连接</span>
+          <p id="message" class="message" role="status"></p>
+        </div>
+      </div>
+      <button id="hosts-toggle" title="主机列表">主机</button
+      ><span class="divider"></span
+      ><select id="target" hidden aria-label="RDP 目标"></select
+      ><button id="connection-edit" hidden>编辑</button>
+      <select id="mode" class="mode-picker" aria-label="操作模式">
+        <option value="control">控制</option>
+        <option value="view">只看</option>
+      </select>
+      <button
+        id="fit"
+        class="icon-tool"
+        title="适应窗口 / 原始尺寸"
+        aria-pressed="true"
+      >
+        适应窗口</button
+      ><button id="fullscreen" class="icon-tool" title="全屏">全屏</button>
+      <select id="resolution" class="mode-picker" aria-label="远端分辨率">
+        <option value="1280x720">1280×720</option>
+        <option value="1920x1080">1920×1080</option>
+        <option value="2560x1440">2560×1440</option>
+        <option value="3840x2160">3840×2160</option>
+      </select>
+      <button id="files-toggle">文件</button
+      ><button id="audio" disabled>开启声音</button
+      ><button id="screenshot">截图</button
+      ><button
+        id="record"
+        data-record-canvas="#rdp-screen"
+        data-record-name="rdp"
+        disabled
+      >
+        录屏</button
+      ><button id="connect" disabled>连接</button
+      ><button id="disconnect" disabled>断开</button
+      ><span class="divider"></span
+      ><button id="logout" class="icon-tool" title="退出登录">退出</button>
+    </header>
+    <div id="toolbar-reveal" aria-hidden="true"></div>
+    __HOST_SIDEBAR__
+    <main>
+      <div id="stage" class="stage">
+        <div id="rdp-viewport" class="viewport">
+          <canvas
+            id="rdp-screen"
+            width="1280"
+            height="720"
+            tabindex="0"
+            aria-label="RDP 远程桌面"
+          ></canvas
+          ><textarea
+            id="rdp-ime"
+            aria-label="远程文字输入"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          ></textarea>
+        </div>
+      </div>
+      <section id="rdp-files" class="file-panel" hidden aria-label="文件传输">
+        <div class="drawer-heading">
+          <strong>文件传输</strong
+          ><button id="rdp-files-close" aria-label="关闭文件面板">×</button>
+        </div>
+        <section class="file-section">
+          <h3>上传到远端</h3>
+          <p class="file-help">先在远端打开目标文件夹，再选择文件并粘贴。</p>
+          <label id="rdp-file-drop" class="file-drop"
+            ><strong>选择文件或拖到这里</strong><span>可同时选择多个文件</span
+            ><input id="rdp-file-upload" type="file" multiple
+          /></label>
+          <ul
+            id="rdp-file-selection"
+            class="rdp-file-list"
+            aria-label="已选择的上传文件"
+          ></ul>
+          <button id="rdp-file-paste" class="file-primary" disabled>
+            粘贴文件到远端
+          </button>
+        </section>
+        <section class="file-section">
+          <div class="file-section-heading">
+            <h3>从远端下载</h3>
+            <button id="rdp-file-copy" type="button">读取已选文件</button>
+          </div>
+          <p class="file-help">
+            在远端点击选中文件，按 Ctrl+C，或点击“读取已选文件”。
+          </p>
+          <p id="rdp-file-empty" class="file-empty">
+            远端复制的文件会显示在这里
+          </p>
+          <ul
+            id="rdp-remote-files"
+            class="rdp-file-list"
+            aria-label="可下载文件"
+          ></ul>
+        </section>
+        <p id="rdp-file-status" class="file-status" role="status">
+          连接后可传输文件
+        </p>
+        <button id="rdp-file-cancel" class="file-cancel">
+          取消当前文件传输
+        </button>
+      </section>
+    </main>
+    <section id="login" class="login" hidden>
+      <h1>访问验证</h1>
+      <p>输入访问密码以使用 RDP。</p>
+      <form id="login-form">
+        <label for="credential">访问密码</label
+        ><input
+          id="credential"
+          type="password"
+          autocomplete="current-password"
+          required
+          minlength="6"
+        /><button type="submit">登录</button>
+      </form>
+      <p id="login-error" class="error" role="alert"></p>
+    </section>
+    <dialog id="rdp-credentials">
+      <form id="rdp-credentials-form">
+        <h2>连接远程桌面</h2>
+        <p id="rdp-target-summary"></p>
+        <label
+          >用户名<input
+            id="rdp-username"
+            required
+            maxlength="128"
+            autocomplete="username" /></label
+        ><label
+          >域 / 计算机名（可选）<input
+            id="rdp-domain"
+            maxlength="253"
+            autocomplete="off" /></label
+        ><label
+          >登录密码<input
+            id="rdp-password"
+            type="password"
+            required
+            autocomplete="off"
+        /></label>
+        <p id="rdp-login-error" class="error" role="status"></p>
+        <div class="dialog-actions">
+          <button id="rdp-credentials-cancel" type="button">取消</button
+          ><button type="submit">连接</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="rdp-certificate">
+      <h2>确认远程桌面证书</h2>
+      <p>请核对目标主机证书，确认后仅信任本次连接。</p>
+      <pre id="rdp-certificate-details"></pre>
+      <p id="rdp-certificate-error" class="error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="rdp-certificate-reject">拒绝</button
+        ><button id="rdp-certificate-accept">接受本次</button>
+      </div>
+    </dialog>
+    __CONNECTION_DIALOG__
+    <script src="../assets/audio-output.js"></script>
+    <script src="../assets/recording.js" type="module"></script>
+    <script src="../assets/rdp.js" type="module"></script>
+  </body>
+</html>

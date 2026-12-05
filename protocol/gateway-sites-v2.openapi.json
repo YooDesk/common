@@ -1,0 +1,943 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Gateway site management",
+    "version": "2.1.0-candidate"
+  },
+  "servers": [
+    {
+      "url": "/{product_id}",
+      "variables": {
+        "product_id": {
+          "default": "yoodesk"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/admin/sites/": {
+      "get": {
+        "operationId": "showManagedSites",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Trusted no-script page. List at most 25 site summaries; site_id selects one site detail, kind users/enterprises selects its ACL. Optional revision-bound forward/back cursor pages at most 100 members. Never embeds a complete ACL in edit textareas. Exact Host/current administrator cookies required; CSP default-src none.",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ID"
+            }
+          },
+          {
+            "name": "site_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML forms and current site state",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or host"
+          },
+          "401": {
+            "description": "Administrator login required"
+          },
+          "503": {
+            "description": "Cannot read current state"
+          }
+        }
+      },
+      "post": {
+        "operationId": "submitManagedSiteForm",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Exact configured Host/Origin and current independent administrator cookies/CSRF. 64KiB body; strict unique form fields. Creation/legacy replacement retains six-field form with optional explicit make_private=true. Detail action=settings changes enabled and optionally confirms make_private, preserving ACL server-side. Detail action=acl applies selected users/enterprises add/remove newline IDs, combined 1..128, preserving unrelated grants/public access. All writes use original revision CAS, cleanup/revocation and audit. Conflicts render current version with 409, never replay. Detail accepts site_id/kind; after applies only to parent list. A successful POST refreshes the detail from its first ACL page.",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ID"
+            }
+          },
+          {
+            "name": "site_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "csrf",
+                      "site_id",
+                      "expected_revision",
+                      "enabled",
+                      "users",
+                      "enterprises"
+                    ],
+                    "properties": {
+                      "csrf": {
+                        "type": "string",
+                        "minLength": 16,
+                        "maxLength": 128
+                      },
+                      "site_id": {
+                        "$ref": "#/components/schemas/ID"
+                      },
+                      "expected_revision": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,15})$"
+                      },
+                      "enabled": {
+                        "enum": ["true", "false"]
+                      },
+                      "users": {
+                        "type": "string"
+                      },
+                      "enterprises": {
+                        "type": "string"
+                      },
+                      "make_private": {
+                        "const": "true"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "csrf",
+                      "site_id",
+                      "expected_revision",
+                      "action",
+                      "enabled"
+                    ],
+                    "properties": {
+                      "csrf": {
+                        "type": "string",
+                        "minLength": 16,
+                        "maxLength": 128
+                      },
+                      "site_id": {
+                        "$ref": "#/components/schemas/ID"
+                      },
+                      "expected_revision": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,15})$"
+                      },
+                      "action": {
+                        "const": "settings"
+                      },
+                      "enabled": {
+                        "enum": ["true", "false"]
+                      },
+                      "make_private": {
+                        "const": "true"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "csrf",
+                      "site_id",
+                      "expected_revision",
+                      "action",
+                      "kind",
+                      "add",
+                      "remove"
+                    ],
+                    "properties": {
+                      "csrf": {
+                        "type": "string",
+                        "minLength": 16,
+                        "maxLength": 128
+                      },
+                      "site_id": {
+                        "$ref": "#/components/schemas/ID"
+                      },
+                      "expected_revision": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,15})$"
+                      },
+                      "action": {
+                        "const": "acl"
+                      },
+                      "kind": {
+                        "enum": ["users", "enterprises"]
+                      },
+                      "add": {
+                        "type": "string"
+                      },
+                      "remove": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Desired state saved; execution confirmation displayed separately"
+          },
+          "400": {
+            "description": "Invalid form, origin, CSRF or principal"
+          },
+          "401": {
+            "description": "Administrator login required"
+          },
+          "409": {
+            "description": "Changed by another operation; current version shown"
+          },
+          "429": {
+            "description": "Capacity unavailable"
+          },
+          "503": {
+            "description": "Save result uncertain; reread before retry"
+          }
+        }
+      }
+    },
+    "/api/v2/admin/sites/": {
+      "get": {
+        "operationId": "listManagedSites",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Global platform administrator only. Requires independent current administrator and matching admin_csrf cookies, exact configured Host. No ordinary account, enterprise-only role or worker fallback. At most 25 full site records per page, ordered by site_id. Cursor is the last returned site_id; pages may observe subsequent committed changes, each page is transactionally consistent. Version 2.1 lists summaries: empty users/enterprises arrays and exact user_count/enterprise_count; reload old clients and use the ACL resource for membership. Counts and exact cleanup proof are grouped over only the selected page in one readonly snapshot.",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ID"
+            },
+            "description": "Optional exclusive site_id cursor; reject unknown or repeated query parameters."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SitePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Management identity denied"
+          },
+          "503": {
+            "description": "Authority unavailable"
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceManagedSite",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Global platform administrator only. Exact Host and Origin, X-Admin-CSRF equal to current admin_csrf cookie and persisted session CSRF hash. JSON body at most 64KiB, all fields required; reject duplicate or unknown fields and null arrays. expected_revision 0 creates an absent site; otherwise compare exact current revision. One transaction authenticates, compares, replaces existing authority grants, invalidates that site's admission challenges and device routes, marks management ownership and writes audit. Before route removal, active remote records belonging to devices currently routed at that site are permanently revoked. Their original encrypted issuance records, AAD identifiers, site revision and lease deadlines transfer to bounded durable cleanup storage before the original ciphertext is cleared. Capture or cleanup capacity failure rolls back the entire mutation; retained cleanup metadata is not a dispatched or acknowledged cleanup. Remote-session gate precedes site-write gate to serialize with creation and renewal. The existing runtime authority watcher cancels invalid runs; this does not establish a global runtime ACK. Unknown principals, stale revision, quota or audit/storage failure roll back all changes including remote revocation. No write replay. A committed management-owned site survives old/omitted startup configuration. applied_revision matches desired_revision when no older runtime obligations remain. Pending snapshots require verified original-scope cleanup and a durable drain receipt or atomic archival; retained metadata alone does not keep a verified revision pending. Older installation journals require exact Native ACK or retirement and matching TURN release evidence when applicable. Disabling is the supported non-destructive removal operation; no physical DELETE resource yet.",
+        "parameters": [
+          {
+            "name": "X-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Persisted desired site; runtime application unverified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or unknown principal"
+          },
+          "401": {
+            "description": "Management identity denied"
+          },
+          "409": {
+            "description": "management_revision_conflict; reread current state"
+          },
+          "429": {
+            "description": "management_capacity"
+          },
+          "503": {
+            "description": "Authority unavailable; reread before retrying an uncertain write"
+          }
+        }
+      }
+    },
+    "/api/v2/admin/sites/acl/": {
+      "put": {
+        "operationId": "changeManagedSiteACL",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Exact Host/Origin, current administrator cookies and matching X-Admin-CSRF. Strict unique required JSON fields, 64KiB body. Revision CAS and original authorization/cleanup/audit writer. No automatic replay. Returns summary only. Combined add/remove length 1..128; no ID may occur in both. Result cap 1024. Retains other ACL, enabled state and public access; original writer rechecks authorization/revision, cleanup and audit atomically.",
+        "parameters": [
+          {
+            "name": "X-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteACLChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Persisted desired site; runtime application unverified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or unknown principal"
+          },
+          "401": {
+            "description": "Management identity denied"
+          },
+          "409": {
+            "description": "management_revision_conflict; reread current state"
+          },
+          "429": {
+            "description": "management_capacity"
+          },
+          "503": {
+            "description": "Authority unavailable; reread before retrying an uncertain write"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listManagedSiteACL",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Exact Host/current independent administrator cookies. One selected ACL only, limit default 50/max 100. Keyset cursors bind site/kind/revision/search/direction. Mutation rejects old cursor with 409. Counts retain exact cleanup proof. Unknown/duplicate query fields reject.",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded ACL page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteACLPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Administrator denied"
+          },
+          "409": {
+            "description": "Revision changed"
+          },
+          "503": {
+            "description": "Authority unavailable"
+          }
+        }
+      }
+    },
+    "/api/v2/admin/sites/settings/": {
+      "put": {
+        "operationId": "changeManagedSiteSettings",
+        "security": [
+          {
+            "AdministratorSession": []
+          }
+        ],
+        "description": "Exact Host/Origin, current administrator cookies and matching X-Admin-CSRF. Strict unique required JSON fields, 64KiB body. Revision CAS and original authorization/cleanup/audit writer. No automatic replay. Returns summary only. Retains both ACLs; public access retained unless explicitly confirmed make_private=true.",
+        "parameters": [
+          {
+            "name": "X-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Persisted desired site; runtime application unverified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or unknown principal"
+          },
+          "401": {
+            "description": "Management identity denied"
+          },
+          "409": {
+            "description": "management_revision_conflict; reread current state"
+          },
+          "429": {
+            "description": "management_capacity"
+          },
+          "503": {
+            "description": "Authority unavailable; reread before retrying an uncertain write"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "AdministratorSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-{product_id}_admin_session"
+      }
+    },
+    "schemas": {
+      "ID": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[^\\s\u0000-\u001f\u007f]([^\u0000-\u001f\u007f]*[^\\s\u0000-\u001f\u007f])?$",
+        "description": "Also limited to 128 UTF-8 bytes; no surrounding Unicode whitespace or control characters."
+      },
+      "Revision": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,15}$",
+        "description": "Canonical decimal, at most 9007199254740991."
+      },
+      "IDs": {
+        "type": "array",
+        "maxItems": 1024,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "#/components/schemas/ID"
+        }
+      },
+      "SiteWrite": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "site_id",
+          "expected_revision",
+          "enabled",
+          "users",
+          "enterprises"
+        ],
+        "properties": {
+          "site_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "expected_revision": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,15})$"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "users": {
+            "$ref": "#/components/schemas/IDs"
+          },
+          "enterprises": {
+            "$ref": "#/components/schemas/IDs"
+          }
+        }
+      },
+      "Site": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "site_id",
+          "enabled",
+          "users",
+          "enterprises",
+          "desired_revision",
+          "applied_revision",
+          "source",
+          "pending_reason",
+          "cleanup_total",
+          "cleanup_confirmed",
+          "user_count",
+          "enterprise_count"
+        ],
+        "properties": {
+          "site_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "users": {
+            "$ref": "#/components/schemas/IDs"
+          },
+          "enterprises": {
+            "$ref": "#/components/schemas/IDs"
+          },
+          "desired_revision": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "applied_revision": {
+            "type": ["string", "null"],
+            "description": "Current desired revision after its earlier runtime obligations are verified complete; otherwise null."
+          },
+          "source": {
+            "enum": ["configuration", "management"]
+          },
+          "pending_reason": {
+            "enum": ["", "runtime_ack_unverified"]
+          },
+          "cleanup_total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32768,
+            "description": "Currently retained known installations queued up to desired_revision; confirmed expired records may move to audit, while unarchived session snapshots are evaluated independently."
+          },
+          "cleanup_confirmed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32768,
+            "description": "Exact Native close ACK or explicit original-scope retirement proof durably committed. This count alone does not establish whole-site applied."
+          },
+          "user_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1024
+          },
+          "enterprise_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1024
+          }
+        }
+      },
+      "SiteResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["v", "request_id", "data"],
+        "properties": {
+          "v": {
+            "const": 2
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 16
+          },
+          "data": {
+            "$ref": "#/components/schemas/Site"
+          }
+        }
+      },
+      "SitePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["v", "request_id", "data"],
+        "properties": {
+          "v": {
+            "const": 2
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 16
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sites", "next_cursor"],
+            "properties": {
+              "sites": {
+                "type": "array",
+                "maxItems": 25,
+                "items": {
+                  "$ref": "#/components/schemas/SiteSummary"
+                }
+              },
+              "next_cursor": {
+                "type": ["string", "null"]
+              }
+            }
+          }
+        }
+      },
+      "SiteSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "site_id",
+          "enabled",
+          "users",
+          "enterprises",
+          "desired_revision",
+          "applied_revision",
+          "source",
+          "pending_reason",
+          "cleanup_total",
+          "cleanup_confirmed",
+          "user_count",
+          "enterprise_count"
+        ],
+        "properties": {
+          "site_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "users": {
+            "type": "array",
+            "maxItems": 0
+          },
+          "enterprises": {
+            "type": "array",
+            "maxItems": 0
+          },
+          "desired_revision": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "applied_revision": {
+            "type": ["string", "null"],
+            "description": "Current desired revision after its earlier runtime obligations are verified complete; otherwise null."
+          },
+          "source": {
+            "enum": ["configuration", "management"]
+          },
+          "pending_reason": {
+            "enum": ["", "runtime_ack_unverified"]
+          },
+          "cleanup_total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32768,
+            "description": "Currently retained known installations queued up to desired_revision; confirmed expired records may move to audit, while unarchived session snapshots are evaluated independently."
+          },
+          "cleanup_confirmed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32768,
+            "description": "Exact Native close ACK or explicit original-scope retirement proof durably committed. This count alone does not establish whole-site applied."
+          },
+          "user_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1024
+          },
+          "enterprise_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1024
+          }
+        }
+      },
+      "SiteACLChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["site_id", "expected_revision", "kind", "add", "remove"],
+        "properties": {
+          "site_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "expected_revision": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,15})$"
+          },
+          "kind": {
+            "enum": ["users", "enterprises"]
+          },
+          "add": {
+            "type": "array",
+            "maxItems": 128,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/ID"
+            }
+          },
+          "remove": {
+            "type": "array",
+            "maxItems": 128,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/ID"
+            }
+          }
+        },
+        "description": "Combined add/remove length 1..128; no ID may occur in both. Result cap 1024. Retains other ACL, enabled state and public access; original writer rechecks authorization/revision, cleanup and audit atomically."
+      },
+      "SiteSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["site_id", "expected_revision", "enabled", "make_private"],
+        "properties": {
+          "site_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "expected_revision": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,15})$"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "make_private": {
+            "type": "boolean"
+          }
+        },
+        "description": "Retains both ACLs; public access retained unless explicitly confirmed make_private=true."
+      },
+      "SiteSummaryResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["v", "request_id", "data"],
+        "properties": {
+          "v": {
+            "const": 2
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 16
+          },
+          "data": {
+            "$ref": "#/components/schemas/SiteSummary"
+          }
+        }
+      },
+      "SiteACLPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["v", "request_id", "data"],
+        "properties": {
+          "v": {
+            "const": 2
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 16
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items",
+              "next_cursor",
+              "previous_cursor",
+              "revision",
+              "site"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "$ref": "#/components/schemas/ID"
+                }
+              },
+              "next_cursor": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "previous_cursor": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "site": {
+                "$ref": "#/components/schemas/SiteSummary"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
