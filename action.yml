@@ -1,0 +1,10 @@
+name: Checkout shared implementation
+description: Materialize the exact shared Git submodule revision using organization-private action access.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        COMMON_ACTION_PATH: ${{ github.action_path }}
+        COMMON_ACTION_REF: ${{ github.action_ref }}
+      run: python "$COMMON_ACTION_PATH/python/checkout.py"
