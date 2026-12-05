@@ -450,15 +450,29 @@ try {
       const sessionId = window.__yoodeskDesk.sessionId;
       const csrf = window.__yoodeskDesk.csrf;
       const base = location.pathname.replace(/\/webclient\/desk\/.*$/, '/webclient');
-      async function call(value, token = csrf, session = sessionId) {
+      async function call(value, token = csrf, session = sessionId, binary = false) {
         const response = await fetch(`${base}/desk/api/v2/sessions/${session}/endpoint/`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            ...(binary ? { Accept: 'application/octet-stream' } : {}),
             'X-CSRF-Token': token,
             'X-Request-ID': crypto.randomUUID(),
           },
           body: JSON.stringify(value),
+        });
+        return { status: response.status, payload: binary && response.ok ? await response.arrayBuffer() : await response.json() };
+      }
+      async function writeFile(transfer, bytes) {
+        const response = await fetch(`${base}/desk/api/v2/sessions/${sessionId}/endpoint/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-Desk-Transfer-ID': String(transfer),
+            'X-CSRF-Token': csrf,
+            'X-Request-ID': crypto.randomUUID(),
+          },
+          body: new Uint8Array(bytes),
         });
         return { status: response.status, payload: await response.json() };
       }
@@ -475,20 +489,19 @@ try {
         size: 10,
       });
       const id = pending.payload.data.transfer_id;
-      const offset = await call({
+      const legacyWrite = await call({
         action: 'files.write',
         transfer_id: id,
         offset: 4,
         data: 'YQ==',
       });
+      const firstBlock = await writeFile(id, [97]);
+      if (firstBlock.status !== 200 || firstBlock.payload.data.offset !== 1)
+        throw new Error('Binary upload did not advance the transfer cursor');
+      const offset = await writeFile(id, [98]);
       const incomplete = await call({ action: 'files.commit', transfer_id: id });
       await call({ action: 'files.cancel', transfer_id: id });
-      const cancelled = await call({
-        action: 'files.write',
-        transfer_id: id,
-        offset: 0,
-        data: 'YQ==',
-      });
+      const cancelled = await writeFile(id, [97]);
       const created = await fetch(`${base}/desk/api/v2/sessions/`, {
         method: 'POST',
         headers: {
@@ -536,6 +549,7 @@ try {
         { action: 'files.read', transfer_id: readJob.payload.data.transfer_id, offset: 0 },
         csrf,
         readonlyId,
+        true,
       );
       await call(
         { action: 'files.cancel', transfer_id: readJob.payload.data.transfer_id },
@@ -553,6 +567,7 @@ try {
         unknown: unknown.status,
         csrf: csrfFailure.status,
         offset: offset.status,
+        legacyWrite: legacyWrite.status,
         incomplete: incomplete.status,
         cancelled: cancelled.status,
         readonlyList: readonlyList.status,
@@ -569,6 +584,7 @@ try {
       unknown: 400,
       csrf: 400,
       offset: 409,
+      legacyWrite: 400,
       incomplete: 409,
       cancelled: 404,
       readonlyList: 200,
@@ -583,16 +599,27 @@ try {
         throw new Error(`扩展边界 ${key} 返回 ${result.endpointBoundaries[key]}`);
   }
   if (caps?.privacy_screen) {
+    console.log('PRIVACY_PROBE');
+    await page.waitForFunction(
+      () => {
+        const canvas = document.getElementById('screen');
+        const data = canvas.getContext('2d').getImageData(96, 96, 1, 1).data;
+        return data[0] > 180 && data[1] < 80 && data[2] > 180;
+      },
+      undefined,
+      { timeout: 15_000 },
+    );
+    result.privacyProbeBaseline = true;
     await page.click('#privacy');
     await page.waitForFunction(() => window.__yoodeskDesk?.privacyEnabled === true, undefined, {
       timeout: 10_000,
     });
     console.log('PRIVACY_ON');
-    // 测试驱动在遮罩下创建真实桌面紫色窗口；浏览器必须看到它，证明采集排除了遮罩。
+    // 先校准真实紫色窗口中心，再要求遮罩开启后仍可见，避免将探针本身的绘制问题误报为隐私泄漏。
     await page.waitForFunction(
       () => {
         const canvas = document.getElementById('screen');
-        const data = canvas.getContext('2d').getImageData(64, 64, 1, 1).data;
+        const data = canvas.getContext('2d').getImageData(96, 96, 1, 1).data;
         return data[0] > 180 && data[1] < 80 && data[2] > 180;
       },
       undefined,
@@ -707,8 +734,22 @@ try {
               document.getElementById('screen')?.height,
             ],
             probePixel: Array.from(
-              document.getElementById('screen').getContext('2d').getImageData(64, 64, 1, 1).data,
+              document.getElementById('screen').getContext('2d').getImageData(96, 96, 1, 1).data,
             ),
+            probeBounds: (() => {
+              const canvas = document.getElementById('screen');
+              const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+              let left = canvas.width, top = canvas.height, right = -1, bottom = -1, count = 0;
+              for (let position = 0; position < pixels.length; position += 4) {
+                if (pixels[position] > 180 && pixels[position + 1] < 80 && pixels[position + 2] > 180) {
+                  const column = (position / 4) % canvas.width;
+                  const row = Math.floor(position / 4 / canvas.width);
+                  left = Math.min(left, column); top = Math.min(top, row);
+                  right = Math.max(right, column); bottom = Math.max(bottom, row); count += 1;
+                }
+              }
+              return {left, top, right, bottom, count};
+            })(),
           };
         })
         .catch(() => null),
