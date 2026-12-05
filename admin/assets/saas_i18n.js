@@ -34,9 +34,9 @@
     "語言",
     "Language"
   ],
-  "YooDesk远程控制": [
-    "YooDesk远程控制",
-    "YooDesk遠端控制",
+  "{product}远程控制": [
+    "{product}远程控制",
+    "{product}遠端控制",
     "{product} Remote Control"
   ],
   "远程协助": [
@@ -296,9 +296,9 @@
     "儲存",
     "Save"
   ],
-  "登录 YooDesk": [
-    "登录 YooDesk",
-    "登入 YooDesk",
+  "登录 {product}": [
+    "登录 {product}",
+    "登入 {product}",
     "Sign in to {product}"
   ],
   "正在准备登录…": [
@@ -1201,7 +1201,7 @@ export function t(key, parameters = {}) {
   const value = canonical ? messages[canonical][languages.indexOf(language)] : text;
   if (value.includes("{product}")) {
     const product = document.documentElement.dataset.productName;
-    if (!product) throw new Error("Missing product name from yoodesk.json");
+    if (!product) throw new Error("Missing product name from product.json");
     parameters = {...parameters, product};
   }
   return value.replace(/\{(\w+)\}/g, function replaceParameter(match, name) { return Object.hasOwn(parameters, name) ? String(parameters[name]) : match; });

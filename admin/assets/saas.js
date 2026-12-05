@@ -2,7 +2,7 @@
 const $ = document.getElementById.bind(document);
 const encoder = new TextEncoder();
 const productName = document.documentElement.dataset.productName;
-if (!productName) throw new Error("Missing product name from yoodesk.json");
+if (!productName) throw new Error("Missing product name from product.json");
 let summary = null;
 let devicesBusy = false, page = 'assist', remarkDevice = null;
 let remarkAccount = '';
@@ -253,7 +253,7 @@ async function refreshAbout() {
 // 中文注释：仅在 Server 本次在线确认有效更新后提示，启动恢复的缓存和商店入口不触发红点。
 function renderAbout() {
   if (!lastUpdate) {
-    $('about-product').textContent = t('YooDesk远程控制');
+    $('about-product').textContent = t('{product}远程控制');
     $('about-version').textContent = t('当前版本：{version}', { version: summary?.version || '—' });
     return;
   }
@@ -266,7 +266,7 @@ function renderAbout() {
   const hasUpdate = update.update_available === true && !['idle', 'up_to_date', 'installed'].includes(update.state) && differentVersion;
   $('nav-about').classList.toggle('has-update', hasUpdate);
   $('about-update-dot').hidden = !hasUpdate;
-  $('about-product').textContent = t(update.product_name || 'YooDesk远程控制');
+  $('about-product').textContent = t('{product}远程控制');
   $('about-version').textContent = t('当前版本：{version}', { version: update.current_version || '—' });
   $('about-update-state').textContent = (update.state === 'installed' ? t('更新安装成功。') : serverMessage(update.message)) || t(update.install_mode === 'store' ? '请通过应用商店检查更新。' : '自动检查将在后台运行。');
   $('update-automatic').checked = !!update.automatic_download;
