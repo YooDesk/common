@@ -1,10 +1,11 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RemoteHTTP, encodeStreamHeader, scopedURL } from '../packages/transport/http.js';
 
 const context = {
   origin: 'https://device.example',
-  pathPrefix: '/yoodesk/webclient/http/',
+  pathPrefix: `/${defaultProductID}/webclient/http/`,
   sessionID: 'test-session',
   generation: '1',
   capability: 'http',
@@ -53,7 +54,7 @@ test('malformed remote context fails before any transport operation', () => {
     { ...context, generation: 1 },
     { ...context, origin: 'https://user:secret@device.example' },
     { ...context, sessionID: 'x'.repeat(129) },
-    { ...context, pathPrefix: '/yoodesk/admin/' },
+    { ...context, pathPrefix: `/${defaultProductID}/admin/` },
   ])
     assert.throws(() => new RemoteHTTP(mux, value), TypeError);
 });
@@ -63,9 +64,9 @@ test('RAX2 lengths use UTF-8 bytes and scoped URLs reject other devices', () => 
   const wire = encodeStreamHeader(h);
   assert.equal(new DataView(wire.buffer).getUint32(4), encode(JSON.stringify(h)).length);
   for (const url of [
-    'https://other.example/yoodesk/webclient/http/',
-    '/yoodesk/admin/',
-    '/yoodesk/webclient/http/%2e%2e/internal/',
+    `https://other.example/${defaultProductID}/webclient/http/`,
+    `/${defaultProductID}/admin/`,
+    `/${defaultProductID}/webclient/http/%2e%2e/internal/`,
   ])
     assert.throws(() => scopedURL(url, context));
 });
@@ -79,12 +80,12 @@ test('streaming chunked request and fragmented response preserve bytes', async (
     for (let off = 0; off < response.length; off += 3) stream.feed(response.subarray(off, off + 3));
     stream.onClose();
   };
-  const response = await http.request('/yoodesk/webclient/http/upload', {
+  const response = await http.request(`/${defaultProductID}/webclient/http/upload`, {
     method: 'POST',
     body: 'payload',
   });
   assert.equal(await response.text(), 'hello world');
-  assert.equal(response.url, 'https://device.example/yoodesk/webclient/http/upload');
+  assert.equal(response.url, `https://device.example/${defaultProductID}/webclient/http/upload`);
   const uploaded = Buffer.concat(stream.writes.map((bytes) => Buffer.from(bytes)));
   const length = uploaded.readUInt32BE(4);
   assert.equal(JSON.parse(uploaded.subarray(8, 8 + length)).kind, 'http');
@@ -102,7 +103,7 @@ test('slow response consumer withholds body credit', async () => {
     stream.feed(head);
     stream.feed(body);
   };
-  const response = await http.request('/yoodesk/webclient/http/download');
+  const response = await http.request(`/${defaultProductID}/webclient/http/download`);
   assert.equal(stream.consumed, head.length);
   assert.equal(stream.pendingReceived, body.length);
   assert.deepEqual(new Uint8Array(await response.arrayBuffer()), body);
@@ -112,7 +113,7 @@ test('slow response consumer withholds body credit', async () => {
 test('aborted requests reset only their stream and reject pending response', async () => {
   const { stream, http } = fixture();
   const controller = new AbortController();
-  const pending = http.request('/yoodesk/webclient/http/slow', { signal: controller.signal });
+  const pending = http.request(`/${defaultProductID}/webclient/http/slow`, { signal: controller.signal });
   controller.abort();
   await assert.rejects(pending, { name: 'AbortError' });
   assert.equal(stream.resetCount, 1);
@@ -124,6 +125,6 @@ test('truncated response fails body consumption', async () => {
     stream.feed(encode('HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort'));
     stream.onClose();
   };
-  const response = await http.request('/yoodesk/webclient/http/truncated');
+  const response = await http.request(`/${defaultProductID}/webclient/http/truncated`);
   await assert.rejects(response.text());
 });

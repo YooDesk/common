@@ -8,14 +8,14 @@ export const $ = (id) => document.getElementById(id);
 export const product = document.documentElement.dataset.productId;
 export const capability = document.documentElement.dataset.capability;
 export const base = `/${product}/webclient/${capability}/api/v2/`;
-const connectorAccess = new URLSearchParams(window.__yoodeskViewer?.query ?? location.search).get('gateway') === '1';
+const connectorAccess = new URLSearchParams(window[`${product}-viewer`]?.query ?? location.search).get('gateway') === '1';
 // 必须先安装传输，再执行访问密码/邀请认证；LAN 完全不加载网关资源。
 const transportReady = connectorAccess
   ? attachTransport()
   : Promise.resolve();
 transportReady.catch(() => {});
 export function viewerTransport() {
-  return transportReady.then(() => connectorAccess ? window.__yoodeskTransportReady : null);
+  return transportReady.then(() => connectorAccess ? window[`${product}-transport-ready`] : null);
 }
 async function attachTransport() {
   let owner;
@@ -24,7 +24,7 @@ async function attachTransport() {
       window.parent !== window &&
       window.parent.location.origin === location.origin &&
       window.parent.location.pathname.startsWith(`/${product}/webclient/`)
-    ) owner = window.parent.__yoodeskTransportReady;
+    ) owner = window.parent[`${product}-transport-ready`];
   } catch (error) {
     if (error.name !== 'SecurityError') throw error;
   }
@@ -163,7 +163,7 @@ export async function socketURL(session, channel = 'stream') {
     method: 'POST',
     body: { channel },
   });
-  const url = new URL(channel === 'events' ? session.event_url : session.stream_url, (window.__yoodeskViewer?.href ?? location.href));
+  const url = new URL(channel === 'events' ? session.event_url : session.stream_url, (window[`${product}-viewer`]?.href ?? location.href));
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   return {
     url: url.href,
@@ -269,7 +269,7 @@ export async function initAccess(connected, disconnected) {
       authenticated = false;
       accessInstance = '';
       accessEpoch++;
-      if (window.__yoodeskViewer) window.__yoodeskViewer.reload();
+      if (window[`${product}-viewer`]) window[`${product}-viewer`].reload();
       else location.reload();
     } catch (error) {
       message(error.message);

@@ -2,19 +2,23 @@
 import { chromium } from 'playwright';
 import { createInterface } from 'node:readline';
 import { mkdtemp, rm, chmod } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { interceptCommittedAccountAck, observeAccountResponses } from './account-authority-helpers.mjs';
 
+const { product_id: productId } = JSON.parse(readFileSync(process.env.PRODUCT_BRAND_FILE || new URL('../product.json', import.meta.url), 'utf8'));
+const rootPath = `/${productId}`;
+const journalKey = `${rootPath}/browser-refresh-v1`;
 let phase = 'launch';
 let browser;
 let privateState;
 const responses = [];
 const observe = (page) => observeAccountResponses(page, responses);
 const launch = () => chromium.launch({
-  ...(process.env.YOODESK_QA_BROWSER ? { executablePath: process.env.YOODESK_QA_BROWSER } : { channel: 'chromium' }),
+  ...(process.env.REMOTE_ACCESS_QA_BROWSER ? { executablePath: process.env.REMOTE_ACCESS_QA_BROWSER } : { channel: 'chromium' }),
   headless: true,
-  args: [`--ignore-certificate-errors-spki-list=${process.env.YOODESK_ACCOUNT_SPKI}`],
+  args: [`--ignore-certificate-errors-spki-list=${process.env.ACCOUNT_QA_SPKI}`],
 });
 let cspBlocked = false;
 try {
@@ -22,8 +26,8 @@ try {
   const context = await browser.newContext();
   let blockedGlobalRequests = 0;
   const blockGlobal = async (target) => {
-    if (process.env.YOODESK_ACCOUNT_BLOCK_ORIGIN)
-      await target.route(`${process.env.YOODESK_ACCOUNT_BLOCK_ORIGIN}/**`, async (route) => {
+    if (process.env.ACCOUNT_QA_BLOCK_ORIGIN)
+      await target.route(`${process.env.ACCOUNT_QA_BLOCK_ORIGIN}/**`, async (route) => {
         blockedGlobalRequests++;
         await route.abort();
       });
@@ -45,11 +49,11 @@ try {
     control.close();
     await page.reload();
   };
-  if (process.env.YOODESK_ACCOUNT_FLOW === 'browser') {
+  if (process.env.ACCOUNT_QA_FLOW === 'browser') {
     phase = 'browser_login';
-    await page.goto(process.env.YOODESK_ACCOUNT_AUTH_URL);
+    await page.goto(process.env.ACCOUNT_QA_AUTH_URL);
     await page.getByRole('button', { name: '使用身份提供方登录' }).click();
-    await page.waitForURL('**/yoodesk/account/');
+    await page.waitForURL(`**${rootPath}/account/`);
     if ((await page.locator('[data-account-name]').innerText()) !== '测试账号')
       throw new Error('browser identity');
     privateState = await mkdtemp(join(tmpdir(), 'gateway-account-state-'));
@@ -65,7 +69,7 @@ try {
           cookie.httpOnly &&
           cookie.sameSite === 'Lax' &&
           cookie.expires > Date.now() / 1000 &&
-          cookie.domain === new URL(process.env.YOODESK_ACCOUNT_AUTH_URL).hostname,
+          cookie.domain === new URL(process.env.ACCOUNT_QA_AUTH_URL).hostname,
       )
     )
       throw new Error('persistent browser cookie');
@@ -81,24 +85,24 @@ try {
     observe(page);
     page.on('pageerror', () => pageErrors++);
     phase = 'browser_resumed';
-    await page.goto(new URL('/yoodesk/account/', process.env.YOODESK_ACCOUNT_AUTH_URL).href);
-    const valid = await page.evaluate(async () => {
-      const response = await fetch('/yoodesk/api/v2/browser/session/');
+    await page.goto(new URL(`${rootPath}/account/`, process.env.ACCOUNT_QA_AUTH_URL).href);
+    const valid = await page.evaluate(async (base) => {
+      const response = await fetch(`${base}/api/v2/browser/session/`);
       const body = await response.json();
       return (
         response.ok &&
         typeof body.data?.session?.user_id === 'string' &&
         typeof body.data?.csrf_token === 'string'
       );
-    });
+    }, rootPath);
     if (!valid) throw new Error('resumed cookie session');
     phase = 'browser_refresh';
-    const refreshed = await page.evaluate(async () => {
-      const sessionResponse = await fetch('/yoodesk/api/v2/browser/session/');
+    const refreshed = await page.evaluate(async (base) => {
+      const sessionResponse = await fetch(`${base}/api/v2/browser/session/`);
       const previous = (await sessionResponse.json()).data;
       const rid = crypto.randomUUID().replaceAll('-', '');
       const post = (path, form) =>
-        fetch(`/yoodesk/api/v2/browser/${path}`, {
+        fetch(`${base}/api/v2/browser/${path}`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
@@ -109,11 +113,11 @@ try {
       const prepared = await post('refresh/', { request_id: rid, csrf: previous.csrf_token });
       // 不读取准备响应体，证明ACK恢复不依赖返回的CSRF或凭据。
       await prepared.body.cancel();
-      const pendingRead = await fetch('/yoodesk/api/v2/browser/session/');
+      const pendingRead = await fetch(`${base}/api/v2/browser/session/`);
       const ack = await post('refresh/ack/', { request_id: rid });
       await ack.body.cancel();
       const retry = await post('refresh/ack/', { request_id: rid });
-      const currentResponse = await fetch('/yoodesk/api/v2/browser/session/');
+      const currentResponse = await fetch(`${base}/api/v2/browser/session/`);
       const current = (await currentResponse.json()).data;
       return (
         prepared.status === 200 &&
@@ -124,18 +128,18 @@ try {
         previous.session.session_id === current.session.session_id &&
         previous.session.hard_expires_at === current.session.hard_expires_at
       );
-    });
+    }, rootPath);
     if (!refreshed) throw new Error('browser refresh or ACK recovery');
     await page.reload();
     await page.waitForFunction(
       () => document.querySelector('[data-account-session-status]')?.textContent === '登录有效',
     );
-    if (process.env.YOODESK_ACCOUNT_CLIENT === '1') {
+    if (process.env.ACCOUNT_QA_CLIENT === '1') {
       phase = 'client_automatic_multitab';
       const second = await resumed.newPage();
       observe(second);
       second.on('pageerror', () => pageErrors++);
-      await second.goto(new URL('/yoodesk/account/', page.url()).href);
+      await second.goto(new URL(`${rootPath}/account/`, page.url()).href);
       await second.waitForFunction(
         () => document.querySelector('[data-account-session-status]')?.textContent === '登录有效',
       );
@@ -150,25 +154,25 @@ try {
       control.close();
       await Promise.all([page.reload(), second.reload()]);
       for (const target of [page, second]) {
-        await target.waitForURL('**/yoodesk/account/');
+        await target.waitForURL(`**${rootPath}/account/`);
         await target.waitForFunction(
           () => document.querySelector('[data-account-session-status]')?.textContent === '登录有效',
         );
       }
       if (prepares !== 1) throw new Error('automatic renewal was not coordinated');
-      await page.waitForFunction(() => !localStorage.getItem('/yoodesk/browser-refresh-v1'));
+      await page.waitForFunction(key => !localStorage.getItem(key), journalKey);
       await second.close();
       phase = 'client_ack_lost_and_reload';
-      const fault = await interceptCommittedAccountAck(resumed, page, new URL(page.url()).origin);
+      const fault = await interceptCommittedAccountAck(resumed, page, new URL(page.url()).origin, productId);
       phase = 'client_ack_wait_commit';
       await Promise.all([fault.committed, expireAndReload('ready_for_ack_fault')]);
       phase = 'client_ack_journal_after_commit';
       // journal只允许原RID与时间；认证Cookie/CSRF不进入持久区。
-      const safeJournal = await page.evaluate(() => {
-        const raw = localStorage.getItem('/yoodesk/browser-refresh-v1');
+      const safeJournal = await page.evaluate((key) => {
+        const raw = localStorage.getItem(key);
         const item = JSON.parse(raw);
         return Object.keys(item).sort().join(',') === 'id,started,v';
-      });
+      }, journalKey);
       if (!safeJournal) throw new Error('client journal credential boundary');
       // End the faulted page and its network requests before restarting the
       // authority; retain context cookies and the recovery journal.
@@ -184,29 +188,30 @@ try {
       observe(page);
       page.on('pageerror', () => pageErrors++);
       phase = 'client_recovery_navigation';
-      await page.goto(new URL('/yoodesk/account/', process.env.YOODESK_ACCOUNT_AUTH_URL).href);
+      await page.goto(new URL(`${rootPath}/account/`, process.env.ACCOUNT_QA_AUTH_URL).href);
       phase = 'client_recovery_account_url';
-      await page.waitForURL('**/yoodesk/account/');
+      await page.waitForURL(`**${rootPath}/account/`);
       phase = 'client_recovery_active_status';
       await page.waitForFunction(
-        () =>
+        (key) =>
           document.querySelector('[data-account-session-status]')?.textContent === '登录有效' &&
-          !localStorage.getItem('/yoodesk/browser-refresh-v1'),
+          !localStorage.getItem(key),
+        journalKey,
       );
     }
-    if (process.env.YOODESK_ACCOUNT_OFFLINE === '1' || process.env.YOODESK_ACCOUNT_CLIENT === '1') {
+    if (process.env.ACCOUNT_QA_OFFLINE === '1' || process.env.ACCOUNT_QA_CLIENT === '1') {
       phase = 'client_pending_before_logout';
-      const ackPath = '**/yoodesk/api/v2/browser/refresh/ack/';
+      const ackPath = `**${rootPath}/api/v2/browser/refresh/ack/`;
       await resumed.route(ackPath, (route) => route.abort());
       const prepared = page.waitForResponse((response) =>
         new URL(response.url()).pathname.endsWith('/browser/refresh/'),
       );
       const [pending] = await Promise.all([prepared, expireAndReload('ready_for_pending_logout')]);
       if (pending.status() !== 200) throw new Error('pending prepare');
-      await page.waitForFunction(() => localStorage.getItem('/yoodesk/browser-refresh-v1'));
+      await page.waitForFunction(key => localStorage.getItem(key), journalKey);
     }
     phase = 'browser_logout';
-    if (process.env.YOODESK_ACCOUNT_OFFLINE === '1') {
+    if (process.env.ACCOUNT_QA_OFFLINE === '1') {
       const control = createInterface({ input: process.stdin });
       const disconnected = new Promise((resolve) => control.once('line', resolve));
       console.log(JSON.stringify({ event: 'ready_for_offline' }));
@@ -223,7 +228,7 @@ try {
         throw new Error('offline revocation status');
       const remaining = await resumed.cookies();
       if (
-        remaining.some((cookie) => cookie.name.startsWith('__Host-yoodesk_account_')) ||
+        remaining.some((cookie) => cookie.name.startsWith(`__Host-${productId}_account_`)) ||
         blockedGlobalRequests !== 0
       )
         throw new Error('offline local cookie clear');
@@ -232,15 +237,15 @@ try {
       console.log(JSON.stringify({ passed: true, phase: 'offline_browser_closed', pageErrors }));
     } else {
       await page.getByRole('button', { name: '退出当前会话' }).click();
-      await page.waitForURL('**/yoodesk/account/login/');
-      const denied = await page.goto(new URL('/yoodesk/api/v2/browser/session/', page.url()).href);
+      await page.waitForURL(`**${rootPath}/account/login/`);
+      const denied = await page.goto(new URL(`${rootPath}/api/v2/browser/session/`, page.url()).href);
       if (denied?.status() !== 401 || pageErrors !== 0 || blockedGlobalRequests !== 0)
         throw new Error('browser session revocation or unexpected direct Global access');
       console.log(JSON.stringify({ passed: true, phase: 'browser_logged_out', pageErrors }));
     }
   } else {
     phase = 'consent';
-    await page.goto(process.env.YOODESK_ACCOUNT_AUTH_URL);
+    await page.goto(process.env.ACCOUNT_QA_AUTH_URL);
     const name = await page.locator('strong').innerText();
     if (name !== '<script>不可信设备名</script>') throw new Error('escaped device name');
     const cookies = await context.cookies();
@@ -248,7 +253,7 @@ try {
       throw new Error('browser binding cookie flags');
     phase = 'oidc_callback';
     await page.locator('#confirm_submit').click();
-    await page.waitForURL('**/yoodesk/account/');
+    await page.waitForURL(`**${rootPath}/account/`);
     if (new URL(page.url()).search || pageErrors !== 0) throw new Error('callback isolation');
     await page.locator('[data-account-name]').waitFor();
     console.log(JSON.stringify({ passed: true, phase: 'complete', pageErrors }));

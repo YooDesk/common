@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renewSession } from '../packages/transport/session.js';
@@ -10,8 +11,8 @@ const session = Object.freeze({
   connection_generation: '1',
   negotiation_generation: '1',
   policy_revision: 'p1',
-  signal_url: 'wss://edge.example/yoodesk/api/v2/sessions/original_session_123/signal/',
-  relay_url: 'wss://edge.example/yoodesk/api/v2/sessions/original_session_123/relay/',
+  signal_url: `wss://edge.example/${defaultProductID}/api/v2/sessions/original_session_123/signal/`,
+  relay_url: `wss://edge.example/${defaultProductID}/api/v2/sessions/original_session_123/relay/`,
   device_origin: 'https://edge.example',
   frontend_mode: 'trusted-ui',
   grant: 'original',
@@ -21,7 +22,7 @@ const session = Object.freeze({
 const requestID = 'same-renewal-request';
 const options = {
   origin: 'https://edge.example',
-  productID: 'yoodesk',
+  productID: defaultProductID,
   session,
   csrfToken: 'isolated_csrf_token',
   requestID,

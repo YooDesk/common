@@ -1,4 +1,5 @@
 // 首次入口使用普通浏览器表单；私有初始化码/密码仅通过stdin接收，不输出到日志。
+import { productID, productName } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import { fixtureMessages } from './fixture-messages.mjs';
@@ -9,7 +10,7 @@ let phase = 'configuration';
 try {
   const config = JSON.parse((await messages.next()).value);
   const origin = new URL(config.origin).origin;
-  const base = `${origin}/yoodesk/`;
+  const base = `${origin}/${productID}/`;
   browser = await chromium.launch({
     channel: 'chromium',
     headless: true,
@@ -54,38 +55,38 @@ try {
   };
   phase = 'confirmation_rejected';
   await fillSetup(config.setup_code, 'incorrect-test-confirmation');
-  await submit('/yoodesk/admin/setup/', '创建管理员并进入登录 →', 400);
+  await submit(`/${productID}/admin/setup/`, '创建管理员并进入登录 →', 400);
   if (!(await page.getByRole('alert').innerText()).includes('不一致'))
     throw new Error('confirmation feedback missing');
   phase = 'wrong_code_rejected';
   await fillSetup('x'.repeat(43), config.password);
-  await submit('/yoodesk/admin/setup/', '创建管理员并进入登录 →', 403);
+  await submit(`/${productID}/admin/setup/`, '创建管理员并进入登录 →', 403);
   if (!(await page.getByRole('alert').innerText()).includes('不正确'))
     throw new Error('code feedback missing');
   phase = 'setup_committed';
   await fillSetup(config.setup_code, config.password);
-  await submit('/yoodesk/admin/setup/', '创建管理员并进入登录 →', 303);
+  await submit(`/${productID}/admin/setup/`, '创建管理员并进入登录 →', 303);
   await page.waitForURL(`${base}admin/login/`);
   await screenshot('login-desktop');
   phase = 'wrong_password_rejected';
   await page.getByLabel('用户名', { exact: true }).fill(config.username);
   await page.getByLabel('密码', { exact: true }).fill('incorrect-test-password');
-  await submit('/yoodesk/admin/login/', '登录', 401);
+  await submit(`/${productID}/admin/login/`, '登录', 401);
   if (!(await page.getByRole('alert').innerText()).includes('不正确'))
     throw new Error('password feedback missing');
   phase = 'administrator_login';
   await page.getByLabel('用户名', { exact: true }).fill(config.username);
   await page.getByLabel('密码', { exact: true }).fill(config.password);
-  await submit('/yoodesk/admin/login/', '登录', 303);
+  await submit(`/${productID}/admin/login/`, '登录', 303);
   await page.waitForURL(`${base}admin/`);
-  if (!(await page.getByRole('heading', { name: 'YooDesk 管理后台' }).isVisible()))
+  if (!(await page.getByRole('heading', { name: `${productName} 管理后台` }).isVisible()))
     throw new Error('administrator home missing');
   phase = 'authority_restart';
   console.log(JSON.stringify({ event: 'ready_for_restart' }));
   if (JSON.parse((await messages.next()).value).event !== 'restarted')
     throw new Error('restart handshake');
   await page.reload();
-  if (!(await page.getByRole('heading', { name: 'YooDesk 管理后台' }).isVisible()))
+  if (!(await page.getByRole('heading', { name: `${productName} 管理后台` }).isVisible()))
     throw new Error('session lost after restart');
   phase = 'new_browser_sees_login';
   const freshContext = await browser.newContext();

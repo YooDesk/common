@@ -1175,7 +1175,7 @@
   ]
 };
 const languages = ['zh-CN', 'zh-TW', 'en'];
-const languageKey = 'yoodesk/admin-language';
+const languageKey = `${document.documentElement.dataset.productId}/admin-language`;
 const aliases = new Map();
 for (const [key, values] of Object.entries(messages)) for (const value of values) aliases.set(value, key);
 let language = detectLanguage();

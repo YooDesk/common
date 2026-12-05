@@ -1,4 +1,5 @@
 // 通过Windows资源管理器点击实际文件并复制；不使用Clipboard.SetFileDropList夹具。
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile, access, rm } from 'node:fs/promises';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -40,9 +41,9 @@ let target, frame, uploadName, secondTarget;
 async function api(path, method = 'GET', body = null) {
   return page.evaluate(
     async ({ path, method, body }) => {
-      const csrf = (await (await fetch('/yoodesk/webclient/access/v2/session/')).json()).data
+      const csrf = (await (await fetch(`/${document.documentElement.dataset.productId}/webclient/access/v2/session/`)).json()).data
         .csrf_token;
-      const r = await fetch(`/yoodesk/webclient/rdp/api/v2/${path}`, {
+      const r = await fetch(`/${document.documentElement.dataset.productId}/webclient/rdp/api/v2/${path}`, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -107,7 +108,7 @@ async function screenClick(x, y) {
 }
 try {
   await rm(`${dir}/upload-verified.flag`, { force: true });
-  await page.goto(`${cfg.public_origin}/yoodesk/webclient/rdp/`);
+  await page.goto(`${cfg.public_origin}/${productID}/webclient/rdp/`);
   await page.fill('#credential', (await readFile(`${root}/manual-test/access.key`, 'utf8')).trim());
   await page.click('#login-form button');
   await page.waitForFunction(() => !document.body.classList.contains('login-required'));
@@ -132,7 +133,7 @@ try {
     { timeout: 60000 },
   );
   await page.waitForTimeout(2000);
-  if (!process.env.YOODESK_RDP_INITIALIZED) {
+  if (!process.env.RDP_INITIALIZED) {
     await screenClick(575, 504);
     await page.waitForTimeout(15000);
     for (let n = 0; n < 3; n++) {
@@ -143,7 +144,7 @@ try {
   }
   await stage('desktop-ready');
   await waitFile('prepared.flag');
-  await run('explorer.exe %USERPROFILE%\\Downloads\\YooDeskTransfer\\Outgoing');
+  await run(`explorer.exe %USERPROFILE%\\Downloads\\${productID}Transfer\\Outgoing`);
   await frame.locator('#rdp-ime').focus();
   await page.keyboard.press('Meta+ArrowUp', { delay: 100 });
   await page.keyboard.press('Control+Shift+Digit6', { delay: 80 });
@@ -163,7 +164,7 @@ try {
     point,
     { timeout: 10000 },
   );
-  if (process.env.YOODESK_RDP_COPY_BUTTON) await screenClick(170, 105);
+  if (process.env.RDP_COPY_BUTTON) await screenClick(170, 105);
   else await page.keyboard.press('Control+c', { delay: 100 });
   await stage('source-copied');
   await page.click('#files-toggle');
@@ -181,7 +182,7 @@ try {
   );
   await stage('download-complete');
   await frame.click('#rdp-files-close');
-  await run('explorer.exe %USERPROFILE%\\Downloads\\YooDeskTransfer\\Incoming');
+  await run(`explorer.exe %USERPROFILE%\\Downloads\\${productID}Transfer\\Incoming`);
   await frame.locator('#rdp-ime').focus();
   await page.keyboard.press('Meta+ArrowUp', { delay: 100 });
   await page.click('#files-toggle');

@@ -19,7 +19,8 @@ test('a ready login form does not imply that the asynchronous SDK import has pub
     await view.evaluate(() => {
       document.body.innerHTML = '<form id="login-form" data-ready="1"></form>';
       setTimeout(() => {
-        window.__yoodeskTransportReady = Promise.resolve({ state: { path: 'turn' } });
+        document.documentElement.dataset.productId = 'fixture-brand';
+        window[`${document.documentElement.dataset.productId}-transport-ready`] = Promise.resolve({ state: { path: 'turn' } });
       }, 100);
     });
     assert.deepEqual(await waitForViewerTransport(view), { path: 'turn' });
@@ -32,8 +33,9 @@ test('an SDK authorization failure remains a failure', async () => {
   const page = await browser.newPage();
   try {
     await page.evaluate(() => {
-      window.__yoodeskTransportReady = Promise.reject(new Error('SDK_auth_denied'));
-      window.__yoodeskTransportReady.catch(() => {});
+      document.documentElement.dataset.productId = 'fixture-brand';
+      window[`${document.documentElement.dataset.productId}-transport-ready`] = Promise.reject(new Error('SDK_auth_denied'));
+      window[`${document.documentElement.dataset.productId}-transport-ready`].catch(() => {});
     });
     await assert.rejects(waitForViewerTransport(page), /SDK_auth_denied/);
   } finally {

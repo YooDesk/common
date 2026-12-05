@@ -14,7 +14,7 @@ try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
   }
-  const executablePath = process.env.YOODESK_QA_BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : undefined);
+  const executablePath = process.env.REMOTE_ACCESS_QA_BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : undefined);
   browser = await chromium.launch({ executablePath, headless: true });
   const context = await browser.newContext();
   const origins = servers.map((server) => `http://127.0.0.1:${server.address().port}`);

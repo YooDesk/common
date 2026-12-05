@@ -1,7 +1,7 @@
 // 登录表单先于异步 SDK import 就绪；两阶段共用原来的 45 秒截止。
 export async function waitForViewerTransport(view) {
   const deadline = Date.now() + 45000;
-  await view.waitForFunction(() => window.__yoodeskTransportReady !== undefined, undefined, {
+  await view.waitForFunction(() => window[`${document.documentElement.dataset.productId}-transport-ready`] !== undefined, undefined, {
     timeout: Math.min(25000, deadline - Date.now()),
   });
   return view.evaluate(
@@ -9,7 +9,7 @@ export async function waitForViewerTransport(view) {
       let timer;
       try {
         const transport = await Promise.race([
-          window.__yoodeskTransportReady,
+          window[`${document.documentElement.dataset.productId}-transport-ready`],
           new Promise((_, reject) => {
             timer = setTimeout(() => reject(new Error('SDK_deadline')), remaining);
           }),

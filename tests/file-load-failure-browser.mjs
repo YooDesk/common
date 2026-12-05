@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 // Actual driver + actual SDK: create succeeds, negotiation fails, known SID must release.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:https';
@@ -34,11 +35,11 @@ let created = 0,
   cookieSeen = false;
 const server = createServer({ cert: certificate.toString(), key }, async (request, response) => {
   response.setHeader('Content-Type', 'application/json');
-  if (request.url === '/yoodesk/api/v2/browser/session/') {
+  if (request.url === `/${productID}/api/v2/browser/session/`) {
     response.end(JSON.stringify({ data: { csrf_token: csrf } }));
     return;
   }
-  if (request.url === '/yoodesk/api/v2/sessions/') {
+  if (request.url === `/${productID}/api/v2/sessions/`) {
     created++;
     response.writeHead(201);
     response.end(
@@ -53,13 +54,13 @@ const server = createServer({ cert: certificate.toString(), key }, async (reques
     );
     return;
   }
-  if (request.url === `/yoodesk/api/v2/sessions/${sid}/negotiate/`) {
+  if (request.url === `/${productID}/api/v2/sessions/${sid}/negotiate/`) {
     negotiated++;
     response.writeHead(503);
     response.end(JSON.stringify({ v: 2, error: { code: 'remote_negotiation_interrupted' } }));
     return;
   }
-  if (request.url === `/yoodesk/api/v2/sessions/${sid}/release/`) {
+  if (request.url === `/${productID}/api/v2/sessions/${sid}/release/`) {
     released++;
     cookieSeen = request.headers.cookie?.includes(token) ?? false;
     let body = '';
@@ -79,7 +80,7 @@ try {
   const jobPath = join(root, 'job.json');
   await writeFile(jobPath, JSON.stringify({ token, csrf, profile: 'smoke' }), { mode: 0o600 });
   const browser =
-    process.env.YOODESK_QA_BROWSER ||
+    process.env.REMOTE_ACCESS_QA_BROWSER ||
     (process.platform === 'win32'
       ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
       : undefined);
@@ -88,10 +89,10 @@ try {
     await promisify(execFile)(process.execPath, ['tests/product-file-load.mjs', jobPath], {
       env: {
         ...process.env,
-        YOODESK_PRODUCT_ORIGIN: origin,
-        YOODESK_PRODUCT_MODE: 'turn',
-        YOODESK_PRODUCT_SPKI: pin,
-        ...(browser ? { YOODESK_QA_BROWSER: browser } : {}),
+        REMOTE_ACCESS_PRODUCT_ORIGIN: origin,
+        REMOTE_ACCESS_PRODUCT_MODE: 'turn',
+        REMOTE_ACCESS_PRODUCT_SPKI: pin,
+        ...(browser ? { REMOTE_ACCESS_QA_BROWSER: browser } : {}),
       },
       timeout: 30000,
     });

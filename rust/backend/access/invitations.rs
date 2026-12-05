@@ -38,7 +38,10 @@ pub struct Invitation {
 
 /// 摘要绑定当前长期密钥，改密后旧持久记录不能重新生效。
 fn binding(key: &[u8; 32]) -> [u8; 32] {
-    Sha256::digest([b"YooDesk invitations v1".as_slice(), key].concat()).into()
+    let mut hash = Sha256::new();
+    hash.update(concat!(env!("PRODUCT_ID"), "/invitations/v1\0").as_bytes());
+    hash.update(key);
+    hash.finalize().into()
 }
 
 /// 原子替换私有摘要文件；写失败不签发邀请或报告撤销成功。

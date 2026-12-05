@@ -1,4 +1,5 @@
 // 远端主机实际系统播放 -> RustDesk捕获/传输 -> 浏览器解码播放 -> 有声MP4；不注入音频包。
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -43,7 +44,7 @@ page.on('pageerror', (error) => errors.push(error.message));
 let player,
   playerError = '';
 try {
-  await page.goto(`${cfg.public_origin}/yoodesk/webclient/desk/`);
+  await page.goto(`${cfg.public_origin}/${productID}/webclient/desk/`);
   await page.fill('#credential', (await readFile(`${root}/manual-test/access.key`, 'utf8')).trim());
   await page.click('#login-form button');
   await page.waitForFunction(
@@ -62,15 +63,15 @@ try {
   });
   await page.locator('#audio').click();
   await page.waitForFunction(
-    () => window.__yoodeskDesk?.audioDecoded >= 20 && window.__yoodeskDesk?.audioEnergy > 0.001,
+    () => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.audioDecoded >= 20 && window[document.documentElement.dataset.productId + '-desk-diagnostics']?.audioEnergy > 0.001,
     null,
     { timeout: 20000 },
   );
   assert.equal(await page.locator('#audio').getAttribute('aria-pressed'), 'true');
   const playback = await page.evaluate(() => ({
-    frames: window.__yoodeskDesk.audioDecoded,
-    energy: window.__yoodeskDesk.audioEnergy,
-    format: window.__yoodeskDesk.audioFormat,
+    frames: window[document.documentElement.dataset.productId + '-desk-diagnostics'].audioDecoded,
+    energy: window[document.documentElement.dataset.productId + '-desk-diagnostics'].audioEnergy,
+    format: window[document.documentElement.dataset.productId + '-desk-diagnostics'].audioFormat,
   }));
   await page.locator('#record').click();
   await page.waitForFunction(
@@ -163,10 +164,10 @@ try {
       error: error.message,
       message: await page.textContent('#message'),
       diagnostic: await page.evaluate(() => ({
-        audioDecoded: window.__yoodeskDesk?.audioDecoded,
-        audioEnergy: window.__yoodeskDesk?.audioEnergy,
-        audioError: window.__yoodeskDesk?.audioError,
-        capabilities: window.__yoodeskDesk?.capabilities,
+        audioDecoded: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.audioDecoded,
+        audioEnergy: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.audioEnergy,
+        audioError: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.audioError,
+        capabilities: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.capabilities,
       })),
       playerError,
       errors,

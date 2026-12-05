@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -15,17 +16,17 @@ class Socket extends EventTarget {
     if (value === undefined) throw new TypeError('missing value');
   }
 }
-const base = 'wss://device.example/yoodesk/webclient/rdp/api/v2/sessions/session/stream/';
+const base = `wss://device.example/${defaultProductID}/webclient/rdp/api/v2/sessions/session/stream/`;
 function harness() {
   let sent = 0,
     received = 0;
   const events = [];
   const scope = {
     WebSocket: Socket,
-    location: new URL('https://device.example/yoodesk/webclient/rdp/'),
+    location: new URL(`https://device.example/${defaultProductID}/webclient/rdp/`),
   };
   const restore = observeViewerSockets(scope, {
-    product: 'yoodesk',
+    product: defaultProductID,
     capability: 'rdp',
     traffic(up, down) {
       sent += up;
@@ -72,7 +73,7 @@ test('only same-origin same-product same-protocol business sockets are observed'
   for (const url of [
     base.replace('device.example', 'elsewhere.example'),
     base.replace('rdp', 'ssh'),
-    base.replace('yoodesk', 'other'),
+    base.replace(defaultProductID, 'other'),
     base.replace('/stream/', '/credentials/'),
     base.replace('wss:', 'ws:'),
   ]) {

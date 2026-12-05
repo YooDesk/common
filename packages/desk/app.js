@@ -11,7 +11,7 @@
   document.title = productName;
   var base = '/' + productId + '/webclient';
   var api = base + '/desk/api/v2';
-  var connectorAccess = new URLSearchParams(window.__yoodeskViewer?.query ?? location.search).get('gateway') === '1';
+  var connectorAccess = new URLSearchParams(window[`${productId}-viewer`]?.query ?? location.search).get('gateway') === '1';
   var viewerEntryFetch = window.fetch.bind(window);
   var viewerRecoveryTransport = null;
   // 只保留本页已验证的访问密码；不写入浏览器存储、URL 或诊断。
@@ -40,7 +40,7 @@
   }
   var transportReady = connectorAccess ? import('/' + productId + '/transport/viewer.js').then(function (module) {
     return module.attachViewer(productId).then(function (state) {
-      return Promise.resolve(window.__yoodeskTransportReady).then(function (transport) {
+      return Promise.resolve(window[`${productId}-transport-ready`]).then(function (transport) {
         if (typeof transport?.reconnect === 'function') { viewerRecoveryTransport = transport; }
         return state;
       });
@@ -96,13 +96,13 @@
     platform: {},
     cursor: { shapes: new Map(), image: null, x: 0, y: 0, visible: false, hotx: 0, hoty: 0 },
   };
-  var extensions = window.createDeskExtensions({ request: request, api: api, state: state, fileStreams: true });
+  var extensions = window[`${productId}-desk-extensions`]({ request: request, api: api, state: state, fileStreams: true });
   // 剪贴板失败保留诊断状态，按用户要求不显示同步提示。
-  var clipboard = window.createDeskClipboard({ request: request, api: api, state: state, say: function (text) {
-    window.__yoodeskDesk = window.__yoodeskDesk || {};
-    window.__yoodeskDesk.clipboardError = text;
+  var clipboard = window[`${productId}-desk-clipboard`]({ request: request, api: api, state: state, say: function (text) {
+    window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+    window[productId + '-desk-diagnostics'].clipboardError = text;
   }, sendInputBatch: sendInputs });
-  var chat = window.createDeskChat({request: request, api: api, state: state});
+  var chat = window[`${productId}-desk-chat`]({request: request, api: api, state: state});
 
   var el = function (id) { return document.getElementById(id); };
   if (invitationCredential) {
@@ -135,7 +135,7 @@
       if (!connectorAccess) {
         info = {path: 'lan', channel: {label: 'TCP P2P', detail: '直接访问被控端（HTTPS / 局域网）', direct: true}};
       } else {
-        var transport = await Promise.resolve(window.__yoodeskTransportReady);
+        var transport = await Promise.resolve(window[`${productId}-transport-ready`]);
         if (!transport || typeof transport.getTransportState !== 'function') {
           if (el('transport-info')) { el('transport-info').textContent = '连接通道检测不可用，请更新网关'; }
           return;
@@ -149,8 +149,8 @@
         protocol: pair.protocol || null, relayProtocol: pair.relayProtocol || null,
         iceRttMs: pair.rttMs ?? null, bytesSent: pair.bytesSent ?? null, bytesReceived: pair.bytesReceived ?? null,
         attempts: info.attempts || [], probeEvents: info.probeEvents || [], iceDiagnostics: pair.diagnostics || null};
-      window.__yoodeskDesk = window.__yoodeskDesk || {};
-      window.__yoodeskDesk.connection = summary;
+      window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+      window[productId + '-desk-diagnostics'].connection = summary;
       if (el('transport-info')) { el('transport-info').textContent = summary.label; }
       var key = [summary.path, summary.label, summary.localCandidate, summary.remoteCandidate].join(':');
       if (key !== lastTransportKey) { lastTransportKey = key; recordDiagnostic('transport_changed', summary); }
@@ -165,7 +165,7 @@
   var transportInfoTimer = setInterval(updateTransportInfo, 1000);
   var performanceLogTimer = setInterval(function () {
     if (!state.sessionId) { return; }
-    var d = window.__yoodeskDesk || {};
+    var d = window[productId + '-desk-diagnostics'] || {};
     recordDiagnostic('viewer_performance', {
       connection: d.connection || null, fps: d.fps ?? null, bitrateMbps: d.bitrateMbps ?? null,
       rttMs: d.rttMs ?? null, decodeMs: d.decodeMs ?? null, decodedFrames: d.decodedFrames || 0,
@@ -188,7 +188,7 @@
   if (el('connection-diagnostics')) { el('connection-diagnostics').onclick = function () {
     var blob = new Blob([JSON.stringify({version: 1, events: diagnosticEvents}, null, 2)], {type: 'application/json'});
     var url = URL.createObjectURL(blob);
-    var anchor = document.createElement('a'); anchor.href = url; anchor.download = 'yoodesk-diagnostics.json';
+    var anchor = document.createElement('a'); anchor.href = url; anchor.download = productId + '-diagnostics.json';
     anchor.click(); setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }; }
   var toolbarTimer;
@@ -486,8 +486,8 @@
     }).then(function (info) {
       if (signal) { signal.throwIfAborted(); }
       state.csrf = info.csrf_token;
-      window.__yoodeskDesk = window.__yoodeskDesk || {};
-      window.__yoodeskDesk.csrf = info.csrf_token;
+      window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+      window[productId + '-desk-diagnostics'].csrf = info.csrf_token;
       if (connectorAccess) { viewerRecoveryCredential = credential; }
       el('credential').value = '';
       if (recovering) { stopViewerTransportRecovery(); }
@@ -526,7 +526,7 @@
     state.codecReductionSupported = (data.supported_features || []).includes('desk.video.codecs.reduce');
     state.capabilities = data.capabilities || null;
     var caps = state.capabilities || {};
-    var __diag = window.__yoodeskDesk = window.__yoodeskDesk || {};
+    var __diag = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
     __diag.capabilities = caps;
     __diag.mediaReopenSupported = state.mediaReopenSupported;
     extensions.applyCapabilities(caps);
@@ -601,7 +601,7 @@
   var transportRecoveryLimit = 10;
   var transportRecoveryCleared = false;
   var transportRetryFailures = 0;
-  var transportRecoveryKey = 'yoodesk-desk-reconnect:' + location.pathname;
+  var transportRecoveryKey = productId + '-desk-reconnect:' + location.pathname;
 
   function recoverViewerTransport() {
     if (!connectorAccess || transportRecoveryPending) { return; }
@@ -660,7 +660,7 @@
         });
         if (!transportRecoveryPending) { return; }
         if (response.ok && (response.headers.get('content-type') || '').includes('text/html')) {
-          if (window.__yoodeskViewer?.reload) { window.__yoodeskViewer.reload(); }
+          if (window[`${productId}-viewer`]?.reload) { window[`${productId}-viewer`].reload(); }
           else { location.reload(); }
           return;
         }
@@ -711,7 +711,7 @@
       if (transportRecoveryPending || !connectionWanted) { return; }
     }
     var now = performance.now();
-    var diagnostic = window.__yoodeskDesk = window.__yoodeskDesk || {};
+    var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
     diagnostic.lastReconnectReason = reason || 'other';
     diagnostic.lastReconnectPongAgeMs = now - lastPong;
     if (!unexpected || (streamOpenedAt !== null && now - streamOpenedAt >= 10000)) {
@@ -827,7 +827,7 @@
     state.inputController = new AbortController();
     state.frameWidth = 0;
     state.frameHeight = 0;
-    var diagnostic = window.__yoodeskDesk = window.__yoodeskDesk || {};
+    var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
     diagnostic.sessionId = state.sessionId;
     diagnostic.sessionCreations = (diagnostic.sessionCreations || 0) + 1;
     diagnostic.readOnly = state.readonly;
@@ -862,7 +862,7 @@
     var ticket = await request('POST', api + '/sessions/' + state.sessionId + '/stream-tickets/', {channel: 'events'}, signal);
     ensureGeneration(generation);
     if (signal.aborted) { throw new DOMException('连接已取消', 'AbortError'); }
-    var socket = new WebSocket(new URL(url, window.__yoodeskViewer?.origin ?? location.origin).toString().replace(/^http/, 'ws'), ['raccess.business.v2', 'raccess.ticket.' + ticket.ticket]);
+    var socket = new WebSocket(new URL(url, window[`${productId}-viewer`]?.origin ?? location.origin).toString().replace(/^http/, 'ws'), ['raccess.business.v2', 'raccess.ticket.' + ticket.ticket]);
     state.events = socket;
     socket.onmessage = function (event) {
       if (state.events !== socket || generation !== connectionGeneration) { return; }
@@ -892,7 +892,7 @@
   function observePong(control) {
     lastPong = performance.now();
     if (state.stats.ping && control.id === state.stats.ping.id) {
-      window.__yoodeskDesk.rttMs = performance.now() - state.stats.ping.at;
+      window[productId + '-desk-diagnostics'].rttMs = performance.now() - state.stats.ping.at;
       state.stats.ping = null;
     }
   }
@@ -913,7 +913,7 @@
         protocols.push('raccess.media-reset-fence.v1');
       }
     }
-    var ws = new WebSocket(new URL(url, window.__yoodeskViewer?.origin ?? location.origin).toString().replace(/^http/, 'ws'), protocols);
+    var ws = new WebSocket(new URL(url, window[`${productId}-viewer`]?.origin ?? location.origin).toString().replace(/^http/, 'ws'), protocols);
     var opened = false;
     state.stream = ws;
     state.waitingKey = true;
@@ -927,7 +927,7 @@
     });
     ws.addEventListener('mediareset', function () {
       if (state.stream === ws && generation === connectionGeneration) {
-        var diagnostic = window.__yoodeskDesk = window.__yoodeskDesk || {};
+        var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
         diagnostic.mediaEpoch = ws.mediaEpoch;
         diagnostic.mediaResets = (diagnostic.mediaResets || 0) + 1;
         resetDecoder();
@@ -935,7 +935,7 @@
     });
     ws.addEventListener('mediagap', function (event) {
       if (state.stream === ws && generation === connectionGeneration) {
-        var diagnostic = window.__yoodeskDesk = window.__yoodeskDesk || {};
+        var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
         diagnostic.mediaGaps = (diagnostic.mediaGaps || 0) + 1;
         diagnostic.lastMediaGap = event.detail?.reason || 'unknown';
         refreshVideo();
@@ -957,7 +957,7 @@
         }
         return;
       }
-      var diagnostic = window.__yoodeskDesk = window.__yoodeskDesk || {};
+      var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
       diagnostic.binaryMessages = (diagnostic.binaryMessages || 0) + 1;
       handleFrame(new Uint8Array(event.data));
     };
@@ -968,7 +968,7 @@
         signal.removeEventListener('abort', cancelled);
         if (state.stream !== ws || generation !== connectionGeneration) { ws.close(); reject(new DOMException('连接已取消', 'AbortError')); return; }
         opened = true;
-        var diagnostic = window.__yoodeskDesk = window.__yoodeskDesk || {};
+        var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
         diagnostic.mediaLane = ws.media === true;
         diagnostic.mediaCarrierGeneration = ws.mediaCarrierGeneration || 0;
         traceMediaRecovery('stream_open', ws);
@@ -994,7 +994,7 @@
       if (signal.aborted) { cancelled(); }
     }); } catch (error) {
       if (ws.media && !reliableOnly && !signal.aborted && generation === connectionGeneration && state.stream === ws) {
-        var diagnostic = window.__yoodeskDesk = window.__yoodeskDesk || {};
+        var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
         diagnostic.mediaFallbacks = (diagnostic.mediaFallbacks || 0) + 1;
         disableMediaCarrier(ws);
         state.stream = null; ws.close(); resetDecoder();
@@ -1036,7 +1036,7 @@
   }
 
   function traceMediaRecovery(phase, stream) {
-    var diagnostic = window.__yoodeskDesk = window.__yoodeskDesk || {};
+    var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
     var timeline = diagnostic.mediaTimeline = diagnostic.mediaTimeline || [];
     if (timeline.length >= 64) { timeline.shift(); }
     timeline.push({phase: phase, atMs: performance.now(), media: stream?.media === true,
@@ -1081,7 +1081,7 @@
         WebSocket.mediaGeneration > (state.stream.mediaCarrierGeneration || 0)) { preferMedia = true; }
     traceMediaRecovery(preferMedia ? 'upgrade_start' : 'fallback_start', state.stream);
     var controller = mediaRecoveryController = new AbortController();
-    var diagnostic = window.__yoodeskDesk = window.__yoodeskDesk || {};
+    var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
     if (preferMedia) {
       mediaUpgradeAttempted = true;
       diagnostic.mediaUpgradeAttempts = (diagnostic.mediaUpgradeAttempts || 0) + 1;
@@ -1676,18 +1676,18 @@
     function currentDecoder() {
       return generation === state.decoderGeneration && state.stream === stream;
     }
-    var __diag = window.__yoodeskDesk = window.__yoodeskDesk || {};
+    var __diag = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
     __diag.codecConfigured = codec;
     __diag.codecSupported = null;
     __diag.codecSupportCheckFailed = false;
     window.VideoDecoder.isConfigSupported(config).then(function (result) {
       if (!currentDecoder()) { return; }
-      var __obs = window.__yoodeskDesk = window.__yoodeskDesk || {};
+      var __obs = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
       __obs.codecSupported = !!result.supported;
       if (!result.supported) { say('浏览器不支持 ' + codec + ' 解码', true); }
     }).catch(function () {
       if (!currentDecoder()) { return; }
-      var __obs = window.__yoodeskDesk = window.__yoodeskDesk || {};
+      var __obs = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
       __obs.codecSupportCheckFailed = true;
     });
     state.decoder = new window.VideoDecoder({
@@ -1697,7 +1697,7 @@
           var pts = Math.round(frame.timestamp / 1000);
           var submitted = state.submitted.get(pts);
           state.submitted.delete(pts);
-          var __obs = window.__yoodeskDesk = window.__yoodeskDesk || {};
+          var __obs = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
           __obs.decodedFrames = (__obs.decodedFrames || 0) + 1;
           if (!stream.deskFirstDecoded) { stream.deskFirstDecoded = true; traceMediaRecovery('first_decoded', stream); }
           __obs.decodedMediaLane = stream.media === true;
@@ -1731,7 +1731,7 @@
           if (!state.softwareDecoderCodecs) { state.softwareDecoderCodecs = Object.create(null); }
           state.softwareDecoderCodecs[codec] = true;
         }
-        var __obs = window.__yoodeskDesk = window.__yoodeskDesk || {};
+        var __obs = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
         __obs.decodeErrors = (__obs.decodeErrors || 0) + 1;
         __obs.lastDecodeError = String(error && error.message);
         say('解码失败：' + error.message, true);
@@ -1748,7 +1748,7 @@
             if (state.stream === stream) { refreshVideo(); }
           }).catch(function (failure) {
             if (state.sessionId !== session) { return; }
-            var diagnostic = window.__yoodeskDesk = window.__yoodeskDesk || {};
+            var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
             diagnostic.codecReductionFailed = true;
             say('视频格式降级失败：' + failure.message, true);
           });
@@ -1767,7 +1767,7 @@
       // 同一条业务流里既有视频帧也有光标消息，按字段区分。
       var parsed = decodeMessageFields(bytes);
       extensions.consume(parsed, fields);
-      var __obs = window.__yoodeskDesk = window.__yoodeskDesk || {};
+      var __obs = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
       if (parsed.video) { __obs.videoMessages = (__obs.videoMessages || 0) + 1; }
       if (parsed.cursorData) { __obs.cursorDataMessages = (__obs.cursorDataMessages || 0) + 1; }
       if (parsed.cursorPosition) {
@@ -1816,7 +1816,7 @@
         data: frame.data
       }));
     } catch (e) {
-      var __obs = window.__yoodeskDesk = window.__yoodeskDesk || {};
+      var __obs = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
       __obs.chunkErrors = (__obs.chunkErrors || 0) + 1;
       __obs.lastChunkError = String(e && e.message);
       say('提交解码失败：' + e.message, true);
@@ -1847,7 +1847,7 @@
   setInterval(function () {
     var now = performance.now();
     var elapsed = (now - state.stats.since) / 1000;
-    var diagnostic = window.__yoodeskDesk = window.__yoodeskDesk || {};
+    var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
     diagnostic.fps = state.stats.frames / elapsed;
     diagnostic.decodeOutputGaps = videoOutputSummary(now);
     diagnostic.bitrateMbps = state.stats.bytes * 8 / elapsed / 1000000;
@@ -1903,7 +1903,7 @@
     state.sessionId = null;
     state.cursor = {shapes: new Map(), image: null, x: 0, y: 0, visible: false, hotx: 0, hoty: 0};
     overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
-    if (window.__yoodeskDesk) { window.__yoodeskDesk.sessionId = null; }
+    if (window[productId + '-desk-diagnostics']) { window[productId + '-desk-diagnostics'].sessionId = null; }
     setStatus('未连接');
     updateReadonlyControl();
   }
@@ -2007,7 +2007,7 @@
     var signal = state.inputController.signal;
     var drain = inputTail;
     state.modePending = true;
-    window.__yoodeskDesk.modePending = true;
+    window[productId + '-desk-diagnostics'].modePending = true;
     updateReadonlyControl();
     // 不动视频/事件WS和解码器。先让已发送输入完成，丢弃旧排队键，再释放远端按键/鼠标。
     var paused = state.readonly ? extensions.pause().then(function () { return null; }, function (error) { return error; }) : Promise.resolve(null);
@@ -2019,7 +2019,7 @@
       await request('POST', api + '/sessions/' + session + '/endpoint/', {action: 'input.release'}, signal);
       if (state.sessionId !== session || state.inputVersion !== version || signal.aborted) { return; }
       state.modePending = false;
-      window.__yoodeskDesk.modePending = false;
+      window[productId + '-desk-diagnostics'].modePending = false;
       updateReadonlyControl();
       if (!state.readonly) { clipboard.start(); chat.start(); }
     }).catch(function (error) {
@@ -2300,7 +2300,7 @@
       document.activeElement === canvas && state.sessionId && !state.readonly && !state.modePending &&
       state.capabilities && state.capabilities.keyboard);
     var key = wanted ? state.sessionId + ':' + state.inputVersion : '';
-    var diagnostic = window.__yoodeskDesk = window.__yoodeskDesk || {};
+    var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
     diagnostic.keyboardLockSupported = supported;
     if (diagnostic.keyboardLocked === undefined) { diagnostic.keyboardLocked = false; }
     if (key === keyboardLockKey) {
@@ -2496,7 +2496,7 @@
     extensions.updateAvailability();
     if (state.readonly) { clipboard.stop(); chat.stop(); el('file-panel').hidden = true; el('chat-panel').hidden = true; }
     document.body.classList.toggle('view-only', state.readonly);
-    if (window.__yoodeskDesk) { window.__yoodeskDesk.readOnly = state.readonly; }
+    if (window[productId + '-desk-diagnostics']) { window[productId + '-desk-diagnostics'].readOnly = state.readonly; }
     updateKeyboardLock();
   }
 

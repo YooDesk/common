@@ -1,4 +1,5 @@
 // Ubuntu WebService → Windows：凭据仅从私有临时夹具读取，不进入报告。
+import { productID, productName } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -40,7 +41,7 @@ page.on('response', async (response) => {
 async function api(path, method = 'GET', body = null) {
   return page.evaluate(
     async ({ path, method, body, csrf }) => {
-      const r = await fetch(`/yoodesk/webclient/rdp/api/v2/${path}`, {
+      const r = await fetch(`/${document.documentElement.dataset.productId}/webclient/rdp/api/v2/${path}`, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -84,7 +85,7 @@ const report = {
   expectedCertificate: expected,
 };
 try {
-  await page.goto(`${cfg.public_origin}/yoodesk/webclient/rdp/?viewer=1`);
+  await page.goto(`${cfg.public_origin}/${productID}/webclient/rdp/?viewer=1`);
   if (await page.locator('#credential').isVisible()) {
     await page.fill(
       '#credential',
@@ -95,9 +96,9 @@ try {
   await page.waitForFunction(() => !document.body.classList.contains('login-required'));
   csrf = await page.evaluate(
     async () =>
-      (await (await fetch('/yoodesk/webclient/access/v2/session/')).json()).data.csrf_token,
+      (await (await fetch(`/${document.documentElement.dataset.productId}/webclient/access/v2/session/`)).json()).data.csrf_token,
   );
-  assert.equal(await page.title(), 'YooDesk-RDP');
+  assert.equal(await page.title(), `${productName}-RDP`);
   assert.equal(await page.locator('#text, #text-panel, #ctrl-alt-del, #reconnect').count(), 0);
   const list = await api('connection-targets/');
   assert.equal(list.items[0].target_id, 'local-rdp');
@@ -139,7 +140,7 @@ try {
     null,
     { timeout: 90000 },
   );
-  if (!process.env.YOODESK_RDP_INITIALIZED) {
+  if (!process.env.RDP_INITIALIZED) {
     await page.waitForTimeout(1500);
     const box = await page.locator('#rdp-screen').boundingBox();
     await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.7);
@@ -177,12 +178,12 @@ try {
     await page.keyboard.press('Enter');
     await page.waitForTimeout(2000);
   }
-  await runCommand('cmd /c echo abcXYZ123>%TEMP%\\yoodesk-rdp-input.txt');
+  await runCommand(`cmd /c echo abcXYZ123>%TEMP%\\${productID}-rdp-input.txt`);
   await page.locator('#rdp-ime').focus();
   await page.keyboard.press('Meta+r', { delay: 80 });
   await page.waitForTimeout(750);
   await page.evaluate(() =>
-    navigator.clipboard.writeText('cmd /c echo clipAbcXYZ>%TEMP%\\yoodesk-rdp-clipboard.txt'),
+    navigator.clipboard.writeText(`cmd /c echo clipAbcXYZ>%TEMP%\\${document.documentElement.dataset.productId}-rdp-clipboard.txt`),
   );
   await page.keyboard.press('Control+v', { delay: 80 });
   await page.waitForTimeout(500);
@@ -195,7 +196,7 @@ try {
     { timeout: 15000 },
   );
   report.remoteClipboard = true;
-  const uploadName = `yoodesk-rdp-${Date.now()}.bin`,
+  const uploadName = `${productID}-rdp-${Date.now()}.bin`,
     uploadBytes = Buffer.alloc(131091);
   for (let i = 0; i < uploadBytes.length; i++) uploadBytes[i] = (i * 17) % 256;
   await runCommand('explorer.exe %TEMP%');
@@ -217,7 +218,7 @@ try {
   );
   await page.waitForTimeout(1500);
   await runCommand(
-    'cmd /c powershell -NoProfile -STA -ExecutionPolicy Bypass -File %TEMP%\\yoodesk-copy-file.ps1',
+    `cmd /c powershell -NoProfile -STA -ExecutionPolicy Bypass -File %TEMP%\\${productID}-copy-file.ps1`,
   );
   await reveal();
   await page.click('#files-toggle');

@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renewalDelay, maintainSessionLease } from '../packages/transport/lease.js';
@@ -20,7 +21,7 @@ const session = {
 };
 const options = {
   origin: 'https://edge.example',
-  productID: 'yoodesk',
+  productID: defaultProductID,
   session,
   csrfToken: 'isolated_csrf_token',
 };

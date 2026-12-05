@@ -9,7 +9,7 @@
       "url": "/{product_id}",
       "variables": {
         "product_id": {
-          "default": "yoodesk"
+          "default": "example-product", "description": "Example only; use the product ID configured in common at build time."
         }
       }
     }
@@ -45,7 +45,7 @@
             }
           },
           {
-            "name": "X-YooDesk-Viewer-Page",
+            "name": "X-{product_id}-Viewer-Page",
             "in": "header",
             "required": false,
             "description": "Selects the exact HttpOnly page resource Cookie issued by GET bootstrap. No fallback to another page identity when present.",
@@ -163,7 +163,7 @@
             }
           },
           {
-            "name": "X-YooDesk-Viewer-Page",
+            "name": "X-{product_id}-Viewer-Page",
             "in": "header",
             "required": false,
             "description": "Selects the exact HttpOnly page resource Cookie issued by GET bootstrap. No fallback to another page identity when present.",
@@ -243,7 +243,7 @@
       "ViewerPageSession": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "__Host-yoodesk-viewer"
+        "name": "__Host-{product_id}-viewer"
       },
       "ViewerResourceSession": {
         "type": "apiKey",

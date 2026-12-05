@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 // Owns only sessions explicitly created by this isolated browser fixture.
 export function productBrowserLifecycle({ maximumSessions = 8 } = {}) {
   if (!Number.isSafeInteger(maximumSessions) || maximumSessions < 1 || maximumSessions > 16)
@@ -45,7 +46,7 @@ export function productBrowserLifecycle({ maximumSessions = 8 } = {}) {
           let response;
           try {
             response = await context.request.delete(
-              `${origin}/yoodesk/api/v2/sessions/${encodeURIComponent(id)}/`,
+              `${origin}/${productID}/api/v2/sessions/${encodeURIComponent(id)}/`,
               {
                 timeout: 5000,
                 // Chromium uses the isolated fixture SPKI allowlist; its Node

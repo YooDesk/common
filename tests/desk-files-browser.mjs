@@ -120,7 +120,7 @@ export async function verifyDeskFiles({ browser, url, key, testRoot, outputDirec
       await page.fill('#credential', key);
       await page.click('#login-form button');
     }
-    await page.waitForFunction(() => window.__yoodeskDesk?.decodedFrames > 0);
+    await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames > 0);
     await page.locator('#toolbar').hover();
     await page.click('#toolbar-pin');
     await page.click('#files');
@@ -293,9 +293,9 @@ export async function verifyDeskFiles({ browser, url, key, testRoot, outputDirec
       await until(held, 'held real begin');
       const created = await page.evaluate(() => window.__fileProbeGate.created);
       await page.selectOption('#mode', 'view');
-      await page.waitForFunction(() => !window.__yoodeskDesk.modePending);
+      await page.waitForFunction(() => !window[document.documentElement.dataset.productId + '-desk-diagnostics'].modePending);
       await page.selectOption('#mode', 'control');
-      await page.waitForFunction(() => !window.__yoodeskDesk.modePending);
+      await page.waitForFunction(() => !window[document.documentElement.dataset.productId + '-desk-diagnostics'].modePending);
       await releaseResponse();
       await until(
         () =>
@@ -313,13 +313,13 @@ export async function verifyDeskFiles({ browser, url, key, testRoot, outputDirec
       );
       await until(
         async () =>
-          !(await readdir(testDirectory)).some((name) => name.startsWith('.yoodesk-transfer-')),
+          !(await readdir(testDirectory)).some((name) => name.startsWith('.desk-transfer-')),
         'temporary cleanup',
       );
       report.lateBeginRounds++;
     }
     await page.selectOption('#mode', 'view');
-    await page.waitForFunction(() => !window.__yoodeskDesk.modePending);
+    await page.waitForFunction(() => !window[document.documentElement.dataset.productId + '-desk-diagnostics'].modePending);
     const before = requests.filter((request) => request.action.startsWith('files.')).length;
     await page.setInputFiles('#file-upload', {
       name: 'readonly.bin',
@@ -334,7 +334,7 @@ export async function verifyDeskFiles({ browser, url, key, testRoot, outputDirec
     assert.equal(requests.filter((request) => request.action.startsWith('files.')).length, before);
     report.viewModeSendsNoFileOperations = true;
     await page.selectOption('#mode', 'control');
-    await page.waitForFunction(() => !window.__yoodeskDesk.modePending);
+    await page.waitForFunction(() => !window[document.documentElement.dataset.productId + '-desk-diagnostics'].modePending);
     await page.click('#files');
     await until(
       async () =>
@@ -353,12 +353,12 @@ export async function verifyDeskFiles({ browser, url, key, testRoot, outputDirec
         { action: 'files.list', root_id: 'default', path: 'C:\\Windows' },
       ]) {
         const response = await fetch(
-          `${prefix}/sessions/${window.__yoodeskDesk.sessionId}/endpoint/`,
+          `${prefix}/sessions/${window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId}/endpoint/`,
           {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'X-CSRF-Token': window.__yoodeskDesk.csrf,
+              'X-CSRF-Token': window[document.documentElement.dataset.productId + '-desk-diagnostics'].csrf,
               'X-Request-ID': crypto.randomUUID(),
             },
             body: JSON.stringify(body),
@@ -397,7 +397,7 @@ export async function verifyDeskFiles({ browser, url, key, testRoot, outputDirec
     await releaseResponse();
     await until(
       async () =>
-        !(await readdir(testDirectory)).some((name) => name.startsWith('.yoodesk-transfer-')),
+        !(await readdir(testDirectory)).some((name) => name.startsWith('.desk-transfer-')),
       'disconnect cleanup',
     );
     assert.equal((await readdir(testDirectory)).includes('disconnect.bin'), false);
@@ -415,8 +415,8 @@ export async function verifyDeskFiles({ browser, url, key, testRoot, outputDirec
     return report;
   } catch (error) {
     const failure = await page.evaluate(() => ({
-      session: window.__yoodeskDesk?.sessionId,
-      readonly: window.__yoodeskDesk?.readOnly,
+      session: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.sessionId,
+      readonly: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.readOnly,
       path: document.getElementById('file-path').dataset.path,
       fileError: document.getElementById('file-error').textContent,
       status: document.getElementById('file-status').textContent,

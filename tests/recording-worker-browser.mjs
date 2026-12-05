@@ -3,15 +3,16 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-const root = process.argv[2];
 const server = createServer(async (req, res) => {
-  res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript' : 'text/html');
+  res.setHeader('Content-Type', req.url.split('?')[0].endsWith('.js') ? 'text/javascript' : 'text/html');
   res.end(
     req.url === '/recording-storage.js'
-      ? await readFile(`${root}/frontend/packages/viewer/recording-storage.js`)
-      : req.url === '/recording-writer.js'
-        ? 'if (self.location.search) throw new Error("worker load failure"); self.onmessage = () => {};'
-        : '<html></html>',
+      ? await readFile(new URL('../packages/viewer/recording-storage.js', import.meta.url))
+      : req.url === '/recording-writer.js?fail'
+        ? 'throw new Error("worker load failure");'
+        : req.url === '/recording-writer.js'
+          ? await readFile(new URL('../packages/viewer/recording-writer.js', import.meta.url))
+          : '<html data-product-id="fixture-alpha"></html>',
   );
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -58,6 +59,22 @@ try {
     pending: 'rejected',
     afterTerminate: 'rejected',
   });
+  const journals = await page.evaluate(async () => {
+    const { recordingJournal } = await import('/recording-storage.js');
+    const alpha = recordingJournal();
+    document.documentElement.dataset.productId = 'fixture-beta';
+    const beta = recordingJournal();
+    try {
+      await alpha.request('open', { name: 'alpha.mp4', product: 'fixture-beta' });
+      await alpha.request('write', { bytes: new Uint8Array([1]).buffer });
+      await alpha.request('close');
+      return { alpha: await alpha.request('list'), beta: await beta.request('list') };
+    } finally {
+      alpha.terminate();
+      beta.terminate();
+    }
+  });
+  assert.deepEqual(journals, { alpha: [{ name: 'alpha.mp4', size: 1 }], beta: [] });
   console.log(JSON.stringify(results));
 } finally {
   await browser.close();

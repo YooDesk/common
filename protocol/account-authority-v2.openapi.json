@@ -9,7 +9,7 @@
       "url": "/{product_id}",
       "variables": {
         "product_id": {
-          "default": "yoodesk"
+          "default": "example-product", "description": "Example only; use the product ID configured in common at build time."
         }
       }
     }

@@ -1,4 +1,5 @@
 // Ubuntu真实X11剪贴板与VNC双向同步；无需任何剪贴板面板。
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -41,7 +42,7 @@ async function eventually(check) {
   throw Error('Clipboard synchronization timed out');
 }
 try {
-  await page.goto(`${cfg.public_origin}/yoodesk/webclient/vnc/?viewer=1`);
+  await page.goto(`${cfg.public_origin}/${productID}/webclient/vnc/?viewer=1`);
   await page.fill('#credential', (await readFile(`${root}/manual-test/access.key`, 'utf8')).trim());
   await page.click('#login-form button');
   await page.waitForFunction(() => document.querySelector('#status').dataset.state === 'active');

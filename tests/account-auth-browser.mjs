@@ -2,6 +2,7 @@
 import { chromium } from 'playwright';
 import { createInterface } from 'node:readline';
 import { mkdir } from 'node:fs/promises';
+import { productID } from './product-id.mjs';
 import { accountScreenshot, accountFormAction, accountFormResponse } from './account-qa-helpers.mjs';
 
 const input = createInterface({ input: process.stdin });
@@ -16,9 +17,9 @@ const check = (condition) => {
 };
 try {
   const config = JSON.parse((await messages.next()).value);
-  const base = `${config.origin}/yoodesk/`;
+  const base = `${config.origin}/${productID}/`;
   browser = await chromium.launch({
-    ...(process.env.YOODESK_QA_BROWSER ? { executablePath: process.env.YOODESK_QA_BROWSER } : { channel: 'chromium' }),
+    ...(process.env.REMOTE_ACCESS_QA_BROWSER ? { executablePath: process.env.REMOTE_ACCESS_QA_BROWSER } : { channel: 'chromium' }),
     headless: true,
     args: [`--ignore-certificate-errors-spki-list=${config.spki}`],
   });

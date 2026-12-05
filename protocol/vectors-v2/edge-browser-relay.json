@@ -476,7 +476,7 @@
       "csrf_token": "isolated_csrf",
       "grant": "isolated_grant",
       "negotiation_generation": "1",
-      "resource_path": "/yoodesk/webclient/desk/"
+      "resource_path": "/fixture-product/webclient/desk/"
     },
     "valid": true
   },
@@ -490,7 +490,7 @@
       "csrf_token": "isolated_csrf",
       "grant": "isolated_grant",
       "negotiation_generation": "1",
-      "resource_path": "/yoodesk/webclient/ssh/socket/",
+      "resource_path": "/fixture-product/webclient/ssh/socket/",
       "upgrade": true
     },
     "valid": true
@@ -533,7 +533,7 @@
       "csrf_token": "isolated_csrf",
       "grant": "isolated_grant",
       "negotiation_generation": "1",
-      "resource_path": "/yoodesk/webclient/desk/",
+      "resource_path": "/fixture-product/webclient/desk/",
       "node_id": "edge-a"
     },
     "valid": false

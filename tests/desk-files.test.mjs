@@ -1,3 +1,4 @@
+import { productName } from './product-id.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, file, deferred, until } from './desk-files-harness.mjs';
@@ -145,7 +146,7 @@ test('Windows breadcrumbs show My Computer, drive ancestors and default storage 
 
 test('every Unix breadcrumb opens its absolute ancestor using a root relative request', async () => {
   const h = harness(async (body) => ({
-    path: body.root_id === 'default' ? '/home/coder/Downloads/YooDesk' : '/' + body.path,
+    path: body.root_id === 'default' ? `/home/coder/Downloads/${productName}` : '/' + body.path,
     platform: 'unix',
     entries: [],
   }));
@@ -158,7 +159,7 @@ test('every Unix breadcrumb opens its absolute ancestor using a root relative re
   await h.crumb('/').click();
   assert.equal(h.calls.at(-1).path, '');
   await h.el('file-default').click();
-  assert.equal(h.el('file-path').dataset.path, '/home/coder/Downloads/YooDesk');
+  assert.equal(h.el('file-path').dataset.path, `/home/coder/Downloads/${productName}`);
 });
 
 test('view mode prevents navigation, uploads and drag drops from sending operations', async () => {
@@ -261,6 +262,6 @@ for (const short of [false, true]) {
     await until(() => h.rows()[0].dataset.state === (short ? 'failed' : 'completed'));
     assert.equal(h.calls.filter((call) => call.action === 'files.read').length, 1);
     assert.equal(h.calls.some((call) => call.action === 'files.cancel'), short);
-    if (!short) assert.equal(h.window.__yoodeskDesk.fileDownloaded, 3);
+    if (!short) assert.equal(h.window['fixture-brand-desk-diagnostics'].fileDownloaded, 3);
   });
 }

@@ -4,7 +4,7 @@ This is a new optional extension to carrier-lanes.v1, not a change to historical
 
 ## Authorization and compatibility
 
-Native advertises both carrier-lanes.v1 and carrier-lanes.resume.v1 only with its existing lab-capacity/role runtime gates, YOODESK_LAB_CARRIER_RESUME=1 and the original session's allow_wss=true. Gateway accepts features only from the currently bound Native and separately checks the original WSS permission. A feature string grants no path permission and never enables the legacy single-PC resume slot or candidate_path authorization.
+Native advertises both carrier-lanes.v1 and carrier-lanes.resume.v1 only with its existing lab-capacity/role runtime gates, `{product_env}_LAB_CARRIER_RESUME` not set to `0` (`product_env` is the compiled product ID with hyphens replaced by underscores) and the original session's allow_wss=true. Gateway accepts features only from the currently bound Native and separately checks the original WSS permission. A feature string grants no path permission and never enables the legacy single-PC resume slot or candidate_path authorization.
 
 An old Native advertising only the base feature keeps the ordinary three-PC behavior. An old SDK may ignore the optional recovery feature. SDKs require both features, an existing WSS grant and an authoritative relay admission callback. Explicit relay-only startup also requires TURN permission before relay admission. Unknown recovery versions alone do not enable this extension.
 

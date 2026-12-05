@@ -1,7 +1,7 @@
 // 文件导航与有界传输队列。每项绑定选中文件时的目录、会话和输入代次。
-window.createDeskFiles = function ({ request, api, state }) {
+window[`${document.documentElement.dataset.productId}-desk-files`] = function ({ request, api, state }) {
   const el = (id) => document.getElementById(id);
-  const diagnostic = () => (window.__yoodeskDesk ||= {});
+  const diagnostic = () => (window[document.documentElement.dataset.productId + '-desk-diagnostics'] ||= {});
   const MAX_PENDING = 32;
   const MAX_HISTORY = 40;
   const MAX_FILE = 1024 ** 3;

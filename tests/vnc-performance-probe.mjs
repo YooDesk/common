@@ -1,4 +1,5 @@
 // 在Ubuntu上测实际X11窗口变化，分别记录画面更新和WebSocket收包；不是消息数冒充FPS。
+import { productID } from './product-id.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, X509Certificate } from 'node:crypto';
 import { chromium } from 'playwright';
@@ -35,7 +36,7 @@ try {
       () => document.querySelector('#noVNC_container canvas')?.width > 500,
     );
   } else {
-    await page.goto(`${cfg.public_origin}/yoodesk/webclient/vnc/`);
+    await page.goto(`${cfg.public_origin}/${productID}/webclient/vnc/`);
     await page.fill(
       '#credential',
       (await readFile(`${root}/manual-test/access.key`, 'utf8')).trim(),

@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { releaseSession } from '../packages/transport/release.js';
@@ -9,7 +10,7 @@ const session = {
 };
 const options = {
   origin: 'https://edge.example',
-  productID: 'yoodesk',
+  productID: defaultProductID,
   session,
   csrfToken: 'isolated_csrf_token',
   requestID: 'old-resource-cleanup',
@@ -23,7 +24,7 @@ test('cleanup sends only the original generation and never whole-session DELETE'
       calls++;
       assert.equal(
         url,
-        'https://edge.example/yoodesk/api/v2/sessions/original_session_123/release/',
+        `https://edge.example/${defaultProductID}/api/v2/sessions/original_session_123/release/`,
       );
       assert.equal(init.method, 'POST');
       assert.equal(init.credentials, 'same-origin');

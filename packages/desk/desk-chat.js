@@ -1,5 +1,5 @@
 // 自动读取聊天；面板按需打开，失败保留草稿，不自动重放发送。
-window.createDeskChat = function ({request,api,state}) {
+window[`${document.documentElement.dataset.productId}-desk-chat`] = function ({request,api,state}) {
   const el=id=>document.getElementById(id);
   let generation=0,controller,timer,session,busy=false,sending=false,last=0;
   const messages=new Map();

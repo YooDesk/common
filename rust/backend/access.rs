@@ -968,7 +968,7 @@ fn min_time(a: SystemTime, b: SystemTime) -> SystemTime {
 /// 实例标识经过域分隔的再次摘要，不可用作Cookie/Bearer凭据。
 fn instance_from_digest(digest: &[u8; 32]) -> String {
     let mut hash = Sha256::new();
-    hash.update(b"yoodesk/access-instance/v1\0");
+    hash.update(concat!(env!("PRODUCT_ID"), "/access-instance/v1\0").as_bytes());
     hash.update(digest);
     format!("{:x}", hash.finalize())
 }
@@ -1133,7 +1133,7 @@ mod tests {
     #[test]
     fn invitation_store_restarts_revokes_and_never_contains_plaintext_credentials() {
         let directory =
-            std::env::temp_dir().join(format!("yoodesk-invite-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("invitation-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&directory).unwrap();
         let path = directory.join("invitations.json");
         let (auth, clock) = authority();
@@ -1245,7 +1245,7 @@ mod tests {
     fn authority() -> (AccessAuthority, Arc<FakeClock>) {
         let clock = Arc::new(FakeClock::new());
         let policy = AccessPolicy::new(
-            "yoodesk",
+            env!("PRODUCT_ID"),
             vec![LocalPrincipal {
                 principal_id: "local".into(),
                 scopes: vec!["session.connect".into(), "screen.view".into()],

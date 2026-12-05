@@ -50,7 +50,7 @@ Windows 先显示“我的电脑”，再选择 `C:\`、`D:\` 等磁盘。此次
 不能自动重发未确认的上传请求。旧 `files.write` JSON 请求继续受支持。
 
 `root_id` 只能为 `default`、`system`、`drive-A` 至 `drive-Z`，并且必须实际由当前平台枚举。
-省略或使用 `default` 时，仍使用原 `YOODESK_DESK_FILE_ROOT`/默认 Downloads/YooDesk 目录。
+省略或使用 `default` 时，仍使用`<product_env>_DESK_FILE_ROOT` 指定的目录，未设置则使用 `Downloads/<product_id>`；`product_env` 是将产品 ID 中的连字符换为下划线后的值。
 `system` 只用于 Unix；Windows 使用对应磁盘 ID。“我的电脑”是前端的虚拟列表，不是可写路径。
 `path` 始终是选中根内的相对路径，空串仅用于列出根。绝对路径、`..`、内部临时目录、
 symlink 和 Windows reparse point 校验继续执行；访问权限由服务进程的操作系统身份决定。

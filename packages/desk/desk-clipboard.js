@@ -1,5 +1,5 @@
 // 文本/图片自动双向同步。参照原 webviewer 的格式和权限；同步状态不展示剪贴板内容。
-window.createDeskClipboard = function ({
+window[`${document.documentElement.dataset.productId}-desk-clipboard`] = function ({
   request,
   api,
   state,
@@ -20,7 +20,7 @@ window.createDeskClipboard = function ({
   let pastePending = false;
   let lastError = "";
   const diagnostic = () =>
-    ((window.__yoodeskDesk ||= {}).clipboardSync ||= {
+    ((window[document.documentElement.dataset.productId + '-desk-diagnostics'] ||= {}).clipboardSync ||= {
       localUpdates: 0,
       remoteUpdates: 0,
     });

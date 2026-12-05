@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { createInterface } from 'node:readline';
 import { mkdir } from 'node:fs/promises';
@@ -10,7 +11,7 @@ try {
   const messages = input[Symbol.asyncIterator]();
   const config = JSON.parse((await messages.next()).value);
   input.close();
-  const base = `${new URL(config.origin).origin}/yoodesk/`;
+  const base = `${new URL(config.origin).origin}/${productID}/`;
   browser = await chromium.launch({
     channel: 'chromium',
     headless: true,
@@ -97,7 +98,7 @@ try {
   await post(
     page,
     application.getByRole('button', { name: '批准申请', exact: true }),
-    '/yoodesk/admin/nodes/',
+    `/${productID}/admin/nodes/`,
     200,
   );
   const registered = page.getByRole('region', { name: '站点节点 browser-worker', exact: true });
@@ -109,7 +110,7 @@ try {
     stale
       .getByRole('region', { name: '注册申请 browser-worker', exact: true })
       .getByRole('button', { name: '批准申请', exact: true }),
-    '/yoodesk/admin/nodes/',
+    `/${productID}/admin/nodes/`,
     409,
   );
   await stale.close();
@@ -129,7 +130,7 @@ try {
   await post(
     page,
     current.getByRole('button', { name: '保存站点分配', exact: true }),
-    '/yoodesk/admin/ice-sites/',
+    `/${productID}/admin/ice-sites/`,
     200,
   );
   check(await current.locator('input[name="node_ids"][value="ice-a"]').isChecked());
@@ -145,7 +146,7 @@ try {
   await post(
     staleAssignment,
     staleAssignment.getByRole('button', { name: '保存站点分配', exact: true }),
-    '/yoodesk/admin/ice-sites/',
+    `/${productID}/admin/ice-sites/`,
     409,
   );
   await staleAssignment.close();
@@ -154,7 +155,7 @@ try {
   await post(
     page,
     current.getByRole('button', { name: '保存站点分配', exact: true }),
-    '/yoodesk/admin/ice-sites/',
+    `/${productID}/admin/ice-sites/`,
     200,
   );
   check((await current.locator('.assignment-summary').innerText()).includes('继承上层'));
@@ -167,7 +168,7 @@ try {
     page
       .getByRole('region', { name: '站点节点 browser-worker', exact: true })
       .getByRole('button', { name: '撤销节点授权', exact: true }),
-    '/yoodesk/admin/nodes/',
+    `/${productID}/admin/nodes/`,
     200,
   );
   check(

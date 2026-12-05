@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
-const source = await readFile(process.env.YOODESK_RDP_INPUT_SOURCE || new URL('../packages/viewer/rdp.js', import.meta.url), 'utf8');
+const source = await readFile(process.env.RDP_INPUT_SOURCE || new URL('../packages/viewer/rdp.js', import.meta.url), 'utf8');
 const code = source.slice(
   source.indexOf('function flush()'),
   source.indexOf('function pointerAt('),

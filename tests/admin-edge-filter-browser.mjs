@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
@@ -21,7 +22,7 @@ try {
   let branches = 0, pageErrors = 0;
   page.on('request', (request) => { if (new URL(request.url()).pathname.endsWith('/edge-children')) branches++; });
   page.on('pageerror', () => { pageErrors++; });
-  await page.goto(config.origin + '/yoodesk/admin/#devices?attachment_node=lazy-grandchild');
+  await page.goto(config.origin + `/${productID}/admin/#devices?attachment_node=lazy-grandchild`);
   await page.waitForFunction(() => document.body.dataset.directoryReady === 'true');
   assert.equal(branches, 0);
   const root = page.locator('#directory_edge');

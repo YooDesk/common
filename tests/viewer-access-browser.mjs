@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 // 隔离HTTP夹具验证真实Web Locks/三标签CSRF轮换；不连接远端主机。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -8,8 +9,10 @@ import { chromium } from 'playwright';
 const source = await readFile(new URL('../packages/viewer/access.js', import.meta.url));
 const deskUI = await readFile(new URL('../packages/desk/app.js', import.meta.url), 'utf8');
 // 使用实际desk请求/续期函数，验证与原生viewer共享Cookie时的CSRF轮换。
-const deskSource = `var productId='yoodesk', api='/yoodesk/webclient/desk/api/v2',
-  access='/yoodesk/webclient/access/v2', state={csrf:''}, connectionWanted=true;
+const deskSource = `var productId='${productID}', api='/${productID}/webclient/desk/api/v2',
+  access='/${productID}/webclient/access/v2', state={csrf:''}, connectionWanted=true,
+  connectorAccess=false;
+  function saveRefreshProof() {}
   function say(text) { throw Error(text); }
   function expireAccess() { connectionWanted=false; clearTimeout(accessRenewalTimer); }
   ${deskUI.slice(deskUI.indexOf('  function requestId()'), deskUI.indexOf('  function showLogin('))}
@@ -34,7 +37,7 @@ const server = createServer((req, res) => {
     res.end(deskSource);
     return;
   }
-  if (req.url.startsWith('/yoodesk/')) {
+  if (req.url.startsWith(`/${productID}/`)) {
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('X-Access-Instance', 'instance-A');
     if (now >= deadline) {
@@ -66,7 +69,7 @@ const server = createServer((req, res) => {
     return;
   }
   res.setHeader('Content-Type', 'text/html');
-  res.end(`<!doctype html><html data-product-id="yoodesk" data-capability="vnc"><body>
+  res.end(`<!doctype html><html data-product-id="${productID}" data-capability="vnc"><body>
     <div id="login"></div><div id="login-error"></div><div id="message"></div>
     <form id="login-form"></form><input id="credential"><button id="logout"></button>
     <script type="module">import * as api from '${req.url === '/desk' ? '/desk.js' : '/access.js'}'; window.api = api;
@@ -105,15 +108,15 @@ try {
     for (let attempt = 0; renewals === beforeDesk && attempt < 100; attempt++) await delay(10);
     assert.ok(renewals > beforeDesk, 'desk must also renew');
     await pages[1].evaluate(() =>
-      window.api.request('/yoodesk/business/', { method: 'POST', body: {} }),
+      window.api.request(`/${document.documentElement.dataset.productId}/business/`, { method: 'POST', body: {} }),
     );
   }
   await Promise.all([
     pages[0].evaluate(() =>
-      window.api.request('/yoodesk/webclient/access/v2/session/renew/', { method: 'POST' }),
+      window.api.request(`/${document.documentElement.dataset.productId}/webclient/access/v2/session/renew/`, { method: 'POST' }),
     ),
-    pages[1].evaluate(() => window.api.request('/yoodesk/business/', { method: 'POST', body: {} })),
-    pages[2].evaluate(() => window.api.deskRequest('POST', '/yoodesk/business/', {})),
+    pages[1].evaluate(() => window.api.request(`/${document.documentElement.dataset.productId}/business/`, { method: 'POST', body: {} })),
+    pages[2].evaluate(() => window.api.deskRequest('POST', `/${document.documentElement.dataset.productId}/business/`, {})),
   ]);
   assert.equal(writes, 26);
   console.log('PASS: two hours of renewal and concurrent native/desk writes in three browser tabs');

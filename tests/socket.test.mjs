@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -14,11 +15,11 @@ test('SDK WebSocket client masks application frames', async () => {
     closeWrite() {},
   };
   const http = {
-    context: { origin: 'https://device.example', pathPrefix: '/yoodesk/webclient/http/' },
+    context: { origin: 'https://device.example', pathPrefix: `/${defaultProductID}/webclient/http/` },
     mux: { openStream: () => stream },
     header: (path) => ({ kind: 'http', path }),
   };
-  const socket = new RemoteSocket(http, 'wss://device.example/yoodesk/webclient/http/ws');
+  const socket = new RemoteSocket(http, `wss://device.example/${defaultProductID}/webclient/http/ws`);
   await new Promise((resolve) => setImmediate(resolve));
   const request = Buffer.concat(writes.slice(1)).toString();
   const key = /sec-websocket-key: ([^\r]+)\r\n/i.exec(request)[1];

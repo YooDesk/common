@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { productBrowserLifecycle } from './product-browser-lifecycle.mjs';
@@ -37,7 +38,7 @@ test('evaluation deadline closes the renderer and retires exact known sessions o
   assert.deepEqual(cleanup, { pageClosed: true, released: 1, pending: 0 });
   assert.equal(closed, 1);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, 'https://fixture.example/yoodesk/api/v2/sessions/second-session/');
+  assert.equal(calls[0].url, `https://fixture.example/${productID}/api/v2/sessions/second-session/`);
   assert.equal(calls[0].options.maxRedirects, 0);
   assert.equal(calls[0].options.headers['X-CSRF-Token'], 'private-csrf');
   assert.ok(!JSON.stringify(cleanup).includes('private-csrf'));

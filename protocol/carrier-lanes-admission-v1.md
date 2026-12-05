@@ -1,7 +1,7 @@
 # Carrier lanes v1 browser admission extension
 
 Status: explicit experimental mode; default clients remain on raccess.signal.v2.
-Native enables its role driver only with lab-capacity and YOODESK_LAB_CARRIER_LANES=1.
+Native enables its role driver only with lab-capacity and `{product_env}_LAB_CARRIER_LANES=1`, where `product_env` is the compiled product ID with hyphens replaced by underscores.
 This is not weak-network acceptance or a production capability claim.
 
 ## Selection and authoritative confirmation

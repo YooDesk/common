@@ -1,4 +1,5 @@
 // Run the actual driver against a disposable HTTPS fixture that fails before RTC.
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:https';
 import { createHash, createPrivateKey, X509Certificate } from 'node:crypto';
@@ -36,7 +37,7 @@ const server = createServer({ cert: certificate.toString(), key }, async (reques
     return;
   }
   response.setHeader('Content-Type', 'text/html');
-  response.end(`<!doctype html><script>window.YooDeskTransport={
+  response.end(`<!doctype html><script>window[${JSON.stringify(`${productID}-transport-sdk`)}]={
     negotiateSession:async()=>{throw new Error('fixed early fixture failure')},
     releaseSession:async()=>{const r=await fetch('/fixture-release',{method:'POST'});if(!r.ok)throw new Error('release failure')}
   };</script>`);
@@ -58,7 +59,7 @@ try {
   const path = join(root, 'job.json');
   await writeFile(path, JSON.stringify(job), { mode: 0o600 });
   const browser =
-    process.env.YOODESK_QA_BROWSER ||
+    process.env.REMOTE_ACCESS_QA_BROWSER ||
     (process.platform === 'win32'
       ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
       : undefined);
@@ -66,7 +67,7 @@ try {
   try {
     await promisify(execFile)(process.execPath, ['tests/turn-account-browser.mjs', path], {
       cwd: resolve('.'),
-      env: { ...process.env, ...(browser ? { YOODESK_QA_BROWSER: browser } : {}) },
+      env: { ...process.env, ...(browser ? { REMOTE_ACCESS_QA_BROWSER: browser } : {}) },
       timeout: 30000,
     });
   } catch (error) {

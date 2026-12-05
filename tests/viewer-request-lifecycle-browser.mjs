@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 // 真实时钟/HTTP/Chromium回归：慢业务、前置读取取消及pagehide关闭，不连接远端主机。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -7,8 +8,8 @@ import { chromium } from 'playwright';
 
 const native = await readFile(new URL('../packages/viewer/access.js', import.meta.url));
 const ui = await readFile(new URL('../packages/desk/app.js', import.meta.url), 'utf8');
-const desk = `var productId='yoodesk', api='/yoodesk/webclient/desk/api/v2',
-  access='/yoodesk/webclient/access/v2', state={csrf:'',sessionId:'fixture'}, connectionWanted=true,
+const desk = `var productId='${productID}', api='/${productID}/webclient/desk/api/v2',
+  access='/${productID}/webclient/access/v2', state={csrf:'',sessionId:'fixture'}, connectionWanted=true,
   connectionGeneration=0, reconnectTimer, connectionController=null;
   var chat={clear(){} }; function teardown(){state.sessionId=null;}
   function expireAccess(){connectionWanted=false;}
@@ -99,7 +100,7 @@ const server = createServer((req, res) => {
     return;
   }
   res.setHeader('Content-Type', 'text/html');
-  res.end(`<html data-product-id="yoodesk" data-capability="vnc"><body>
+  res.end(`<html data-product-id="${productID}" data-capability="vnc"><body>
     <div id="login"></div><div id="login-error"></div><div id="message"></div><form id="login-form"></form><input id="credential"><button id="logout"></button>
     <script type="module">import * as api from '${req.url === '/desk' ? '/desk.js' : '/access.js'}';
     window.invoke=api.invoke || api.request; await api.initAccess(async()=>{},async()=>{});window.ready=true;</script>`);
@@ -131,7 +132,7 @@ try {
   // 慢业务未完成时，另一标签的写入和续期都必须独立完成。
   await b.evaluate(async () => {
     await window.invoke('/fast', { method: 'POST', body: {} });
-    await window.invoke('/yoodesk/webclient/access/v2/session/renew/', { method: 'POST' });
+    await window.invoke(`/${document.documentElement.dataset.productId}/webclient/access/v2/session/renew/`, { method: 'POST' });
   });
   assert.equal(writes, 2);
   slow.setHeader('Content-Type', 'application/json');

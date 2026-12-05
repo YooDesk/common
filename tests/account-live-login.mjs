@@ -1,18 +1,21 @@
 // 已按用户授权创建的普通账号：真实双入口登录/隔离/退出，凭据仅从仓库外读取。
+import { productDirectoryName } from './product-id.mjs';
+import { productID } from './product-id.mjs';
+import { liveOrigin } from './live-origin.mjs';
 import { chromium } from 'playwright';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 const credentials = JSON.parse(
   await readFile(
-    join(process.env.LOCALAPPDATA, 'YooDesk', 'credentials', 'account-test.json'),
+    join(process.env.LOCALAPPDATA, productDirectoryName, 'credentials', 'account-test.json'),
     'utf8',
   ),
 );
 const output = resolve('../artifacts/account-live-login');
 const endpoints = [
-  ['global', 'https://yoodesk.leagsoft.com/yoodesk/'],
-  ['edge', 'https://107-148-253-45.sslip.io/yoodesk/'],
+  ['global', `${liveOrigin(process.env.GLOBAL_ORIGIN, 'GLOBAL_ORIGIN')}/${productID}/`],
+  ['edge', `${liveOrigin(process.env.EDGE_ORIGIN, 'EDGE_ORIGIN')}/${productID}/`],
 ];
 const report = { passed: false, checks: [] };
 let phase = 'startup';

@@ -55,7 +55,7 @@ export async function verifyFileManagement({ browser, url, key, outputDirectory 
     await page.goto(url);
     await page.fill('#credential', key);
     await page.click('#login-form button');
-    await page.waitForFunction(() => window.__yoodeskDesk?.decodedFrames > 0);
+    await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames > 0);
     await page.locator('#toolbar').hover();
     await page.click('#toolbar-pin');
     await page.click('#files');
@@ -171,24 +171,24 @@ export async function verifyFileManagement({ browser, url, key, outputDirectory 
       );
       await page.waitForTimeout(200);
       if (direction === 'upload') assert(!(await readdir(testPath)).includes(filename));
-      assert(!(await readdir(testPath)).some((n) => n.startsWith('.yoodesk-transfer-')));
+      assert(!(await readdir(testPath)).some((n) => n.startsWith('.desk-transfer-')));
       report[`${direction}PercentageAndCancellation`] = true;
     }
     await page.click('#file-new');
     await page.fill('#file-name', 'stale.txt');
     await page.keyboard.press('Escape');
     await page.selectOption('#mode', 'view');
-    await page.waitForFunction(() => !window.__yoodeskDesk.modePending);
+    await page.waitForFunction(() => !window[document.documentElement.dataset.productId + '-desk-diagnostics'].modePending);
     assert(!(await readdir(testPath)).includes('stale.txt'));
     await page.selectOption('#mode', 'control');
-    await page.waitForFunction(() => !window.__yoodeskDesk.modePending);
+    await page.waitForFunction(() => !window[document.documentElement.dataset.productId + '-desk-diagnostics'].modePending);
     await page.click('#files');
     await settle();
     await create('恢复.txt');
     report.modeRecovery = true;
     report.apiBoundaries = await page.evaluate(async () => {
       const base = location.pathname.replace(/\/webclient\/desk\/.*$/, '/webclient/desk/api/v2');
-      const csrf = window.__yoodeskDesk.csrf;
+      const csrf = window[document.documentElement.dataset.productId + '-desk-diagnostics'].csrf;
       async function post(route, body) {
         return fetch(`${base}/${route}`, {
           method: 'POST',
@@ -200,7 +200,7 @@ export async function verifyFileManagement({ browser, url, key, outputDirectory 
           body: JSON.stringify(body),
         });
       }
-      const endpoint = `sessions/${window.__yoodeskDesk.sessionId}/endpoint/`;
+      const endpoint = `sessions/${window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId}/endpoint/`;
       const invalid = [];
       for (const body of [
         { action: 'files.delete', path: '', kind: 'directory' },

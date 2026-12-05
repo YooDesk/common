@@ -10,15 +10,15 @@ const scripts = new Map([
   ['/recording.js', 'frontend/packages/viewer/recording.js'],
   ['/recording-storage.js', 'frontend/packages/viewer/recording-storage.js'],
   ['/recording-writer.js', 'frontend/packages/viewer/recording-writer.js'],
-  ['/audio-output.js', 'web-service/src/http/audio_output.js'],
-  ['/desk-extensions.js', 'web-service/src/http/desk_extensions.js'],
+  ['/audio-output.js', 'frontend/packages/desk/audio-output.js'],
+  ['/desk-extensions.js', 'frontend/packages/desk/desk-extensions.js'],
 ]);
 const server = createServer(async (req, res) => {
   res.setHeader('Content-Type', scripts.has(req.url) ? 'text/javascript' : 'text/html');
   res.end(
     scripts.has(req.url)
       ? await readFile(`${root}/${scripts.get(req.url)}`)
-      : '<span id="status" data-state="active"></span><p id="message"></p><button id="audio">开启声音</button><canvas id="screen" width="2560" height="1440"></canvas><button id="record" data-record-canvas="#screen" data-record-name="audio-test">录屏</button><script src="/audio-output.js"></script><script type="module" src="/recording.js"></script>',
+      : '<html data-product-id="audio-fixture"><span id="status" data-state="active"></span><p id="message"></p><button id="audio">开启声音</button><canvas id="screen" width="2560" height="1440"></canvas><button id="record" data-record-canvas="#screen" data-record-name="audio-test">录屏</button><script src="/audio-output.js"></script><script type="module" src="/recording.js"></script>',
   );
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -38,7 +38,7 @@ await page.addInitScript(() => {
 try {
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.evaluate(() => {
-    const output = window.createYooDeskAudioOutput({
+    const output = window[`${document.documentElement.dataset.productId}-audio-output`]({
       button: document.querySelector('#audio'),
       report: (text) => {
         throw new Error(text);
@@ -214,13 +214,13 @@ try {
       button.id = id;
       document.body.append(button);
     }
-    window.createDeskFiles = () => ({
+    window['audio-fixture-desk-files'] = () => ({
       applyCapabilities() {},
       updateAvailability() {},
       teardown() {},
       async pause() {},
     });
-    window.extensions = window.createDeskExtensions({
+    window.extensions = window['audio-fixture-desk-extensions']({
       request: async () => {},
       api: '/test',
       state: { sessionId: 'fixture', readonly: false, modePending: false },
@@ -251,7 +251,7 @@ try {
     );
   }, packets);
   await page.waitForFunction(
-    () => window.__yoodeskDesk?.audioDecoded >= 20 && window.__yoodeskDesk?.audioEnergy > 0.001,
+    () => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.audioDecoded >= 20 && window[document.documentElement.dataset.productId + '-desk-diagnostics']?.audioEnergy > 0.001,
   );
   await page.waitForTimeout(1500);
   await page.click('#record');

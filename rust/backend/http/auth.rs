@@ -71,13 +71,14 @@ mod tests {
 
     #[test]
     fn cookie_value_requires_exact_name() {
-        let cookies = "a=1; __Host-yoodesk_business_session=s.2; b=3";
+        let name = concat!("__Host-", env!("PRODUCT_ID"), "_business_session");
+        let cookies = format!("a=1; {name}=s.2; b=3");
         assert_eq!(
-            cookie_value(cookies, "__Host-yoodesk_business_session").as_deref(),
+            cookie_value(&cookies, name).as_deref(),
             Some("s.2")
         );
         assert_eq!(
-            cookie_value(cookies, "__Host-yoodesk_business_sessio"),
+            cookie_value(&cookies, name.strip_suffix('n').unwrap()),
             None
         );
         assert_eq!(cookie_value("", "x"), None);

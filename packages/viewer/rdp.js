@@ -28,7 +28,7 @@ let inputQueue = [],
 const canvas = $('rdp-screen'),
   ime = $('rdp-ime');
 const controlling = () => phase === 'active' && $('mode').value === 'control';
-const audio = window.createYooDeskAudioOutput({ button: $('audio'), report: message });
+const audio = window[`${document.documentElement.dataset.productId}-audio-output`]({ button: $('audio'), report: message });
 let audioAvailable = false;
 new MutationObserver(() => {
   $('audio').disabled = phase !== 'active' || !audioAvailable;
@@ -404,7 +404,7 @@ async function connect(credentials, automatic = false) {
   $('disconnect').disabled = false;
   let builder = null;
   try {
-    const viewer = window.__yoodeskViewer;
+    const viewer = window[`${product}-viewer`];
     const assetBase = new URL(
       `/${document.documentElement.dataset.productId}/webclient/assets/ironrdp/`,
       viewer?.origin ?? location.origin,
@@ -448,7 +448,7 @@ async function connect(credentials, automatic = false) {
     }
     business = created;
     pollChallenges(created, gen);
-    const url = new URL(created.stream_url, window.__yoodeskViewer?.href ?? location.href);
+    const url = new URL(created.stream_url, window[`${product}-viewer`]?.href ?? location.href);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const [w, h] = $('resolution').value.split('x').map(Number);
     canvas.width = w;

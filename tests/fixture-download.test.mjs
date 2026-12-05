@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
@@ -23,7 +24,7 @@ test('fixture comparison accepts fragmented binary bytes and rejects truncation/
 });
 
 test('a real oversized sparse download closes after the first bounded read', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'yoodesk-download-'));
+  const directory = await mkdtemp(join(tmpdir(), `${defaultProductID}-download-`));
   const path = join(directory, 'oversized.bin');
   try {
     const file = await open(path, 'wx');

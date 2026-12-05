@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 export function turnRendererJob(job) {
   return {
     initial: job.initial,
@@ -47,7 +48,7 @@ export function installTurnCleanup() {
       try {
         await sdk.releaseSession({
           origin: location.origin,
-          productID: 'yoodesk',
+          productID,
           session,
           csrfToken: csrf,
           requestID: crypto.randomUUID(),

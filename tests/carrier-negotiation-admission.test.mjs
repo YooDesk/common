@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {negotiateSession} from '../packages/transport/negotiation.js';
@@ -10,7 +11,7 @@ const session = {session_id:'s'.repeat(16),device_id:'device',capability:'deskto
 test('explicit carrier admission sends a version header while preserving frozen negotiation JSON',async()=>{
   for(const carrierLanes of [false,true]){
     let sent;
-    const result=await negotiateSession({origin:'https://fixture.test',productID:'yoodesk',session,path:'turn',
+    const result=await negotiateSession({origin:'https://fixture.test',productID:defaultProductID,session,path:'turn',
       csrfToken:'c'.repeat(16),requestID:'carrier-prepare',carrierLanes,
       fetchImpl:async(_url,init)=>{
         sent=init;return Response.json({v:2,request_id:'carrier-prepare',data:{...session,
@@ -23,7 +24,7 @@ test('explicit carrier admission sends a version header while preserving frozen 
 });
 test('carrier preference cannot be requested for a relay-byte or resume negotiation',async()=>{
   for(const path of ['websocket','resume'])await assert.rejects(negotiateSession({
-    origin:'https://fixture.test',productID:'yoodesk',session,path,csrfToken:'c'.repeat(16),
+    origin:'https://fixture.test',productID:defaultProductID,session,path,csrfToken:'c'.repeat(16),
     requestID:'invalid-mode',carrierLanes:true,fetchImpl:()=>{throw new Error('must not send');},
   }),/explicit RTC/);
 });

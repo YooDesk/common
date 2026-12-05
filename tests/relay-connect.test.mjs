@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { connectRelay } from '../packages/transport/relay.js';
@@ -8,7 +9,7 @@ const context = {
   targetID: 'test',
   generation: '1',
   origin: 'https://example.com',
-  pathPrefix: '/yoodesk/webclient/test/',
+  pathPrefix: `/${defaultProductID}/webclient/test/`,
 };
 
 function fixture(t, extra = {}) {

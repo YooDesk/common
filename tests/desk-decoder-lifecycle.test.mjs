@@ -15,7 +15,7 @@ function fixture(){
     configure(config){this.config=config;}
   }
   const window={VideoDecoder:Decoder};
-  const scope=vm.createContext({state,window,canvas:{},fitStage(){},
+  const scope=vm.createContext({productId:'fixture-brand',state,window,canvas:{},fitStage(){},
     ctx:{drawImage(){}},performance,recordVideoOutput(){},traceMediaRecovery(){},focusDeskKeyboard(){},el:()=>({}),
     resetDecoder(){state.decoderGeneration++;state.decoder=null;},
     videoConfig:(frame,format)=>frame.length ? {codec:format==='hevc'?'hev1.1.6.L120.B0':'avc1.640028'} : null,
@@ -45,7 +45,7 @@ test('a decoder generation invalidated by an ordered reset fence cannot draw/cou
   f.state.decoderGeneration++;
   old.callbacks.output({timestamp:1000,close(){closed++;}});
   assert.equal(closed,1);assert.deepEqual(sent,[]);
-  assert.equal(f.window.__yoodeskDesk.decodedFrames,undefined);
+  assert.equal(f.window['fixture-brand-desk-diagnostics'].decodedFrames,undefined);
   assert.equal(f.state.stats.frames,0);
 });
 
@@ -108,17 +108,17 @@ for(const change of ['generation','stream'])test(`old decoder callbacks cannot c
   f.probes[0].resolve({supported:false});
   f.decoders[0].callbacks.error(new Error('retired decoder'));
   await settle();
-  assert.equal(f.window.__yoodeskDesk.codecSupported,null);
-  assert.equal(f.window.__yoodeskDesk.decodeErrors,undefined);
+  assert.equal(f.window['fixture-brand-desk-diagnostics'].codecSupported,null);
+  assert.equal(f.window['fixture-brand-desk-diagnostics'].decodeErrors,undefined);
   assert.equal(f.state.softwareDecoderCodecs,undefined);
   assert.deepEqual(f.messages,[]);assert.equal(f.refreshes,0);
 });
 
 test('current decoder reports support and real failures still request recovery',async()=>{
   const f=fixture();f.open();f.probes[0].resolve({supported:true});await settle();
-  assert.equal(f.window.__yoodeskDesk.codecSupported,true);
+  assert.equal(f.window['fixture-brand-desk-diagnostics'].codecSupported,true);
   f.decoders[0].callbacks.error(new Error('current decoder'));
-  assert.equal(f.window.__yoodeskDesk.decodeErrors,1);assert.equal(f.refreshes,1);
+  assert.equal(f.window['fixture-brand-desk-diagnostics'].decodeErrors,1);assert.equal(f.refreshes,1);
   f.state.decoder=null;f.open();
   assert.equal(f.decoders[1].config.hardwareAcceleration,'prefer-software');
   f.decoders[1].callbacks.error(new Error('software failure'));
@@ -130,10 +130,10 @@ test('current decoder reports support and real failures still request recovery',
 
 test('support-query rejection is observed without claiming decoder failure',async()=>{
   const f=fixture();f.open();f.probes[0].reject(new Error('query failed'));await settle();
-  assert.equal(f.window.__yoodeskDesk.codecSupportCheckFailed,true);
-  assert.equal(f.window.__yoodeskDesk.codecSupported,null);
-  assert.equal(f.window.__yoodeskDesk.decodeErrors,undefined);assert.equal(f.refreshes,0);
+  assert.equal(f.window['fixture-brand-desk-diagnostics'].codecSupportCheckFailed,true);
+  assert.equal(f.window['fixture-brand-desk-diagnostics'].codecSupported,null);
+  assert.equal(f.window['fixture-brand-desk-diagnostics'].decodeErrors,undefined);assert.equal(f.refreshes,0);
   f.state.decoder=null;f.open();
   f.state.decoderGeneration++;f.probes[1].reject(new Error('old query'));await settle();
-  assert.equal(f.window.__yoodeskDesk.codecSupportCheckFailed,false);
+  assert.equal(f.window['fixture-brand-desk-diagnostics'].codecSupportCheckFailed,false);
 });

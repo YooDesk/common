@@ -1,12 +1,13 @@
 // 实机验证：借用已有 Desk 浏览器套件的登录、解码和所选路径证据。
+import { productID } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
-const admin = process.env.YOODESK_LAB_ADMIN ?? 'http://127.0.0.1:19446';
+const admin = process.env.MACOS_TEST_ADMIN ?? 'http://127.0.0.1:19446';
 const readAdmin = async (endpoint) => {
   const res = await fetch(new URL('/api/admin/' + endpoint, admin), {
-    headers: { 'X-YooDesk-Admin-Page': '1' },
+    headers: { 'x-connector-admin-page': '1' },
   });
   if (!res.ok) throw new Error('Connector admin unavailable');
   return res.json();
@@ -19,24 +20,29 @@ if (!settings.password || !summary.lanViewerBase || !account.session_code)
 const browser = await chromium.launch({
   channel: 'chromium',
   headless: true,
-  args: process.env.YOODESK_LAB_SPKI
-    ? ['--ignore-certificate-errors-spki-list=' + process.env.YOODESK_LAB_SPKI]
+  args: process.env.MACOS_TEST_SPKI
+    ? ['--ignore-certificate-errors-spki-list=' + process.env.MACOS_TEST_SPKI]
     : [],
 });
 let failures = 0;
-const extras = process.env.YOODESK_LAB_DESK_EXTRAS === '1';
-const files = process.env.YOODESK_LAB_DESK_FILES === '1';
-const input = process.env.YOODESK_LAB_DESK_INPUT === '1';
-const pinyin = process.env.YOODESK_LAB_DESK_PINYIN === '1';
-const keymap = process.env.YOODESK_LAB_DESK_KEYMAP === '1';
-const caps = process.env.YOODESK_LAB_DESK_CAPS === '1';
-const mac = process.env.YOODESK_LAB_MAC_SSH ?? 'yoodesk-mac';
-const marker = (part) => 'YooDesk Mac ' + part + ' ' + crypto.randomUUID() + ' 中文';
-const ssh = (...args) => execFileSync('ssh', ['-o', 'BatchMode=yes', mac, ...args], {
+const extras = process.env.MACOS_TEST_DESK_EXTRAS === '1';
+const files = process.env.MACOS_TEST_DESK_FILES === '1';
+const input = process.env.MACOS_TEST_DESK_INPUT === '1';
+const pinyin = process.env.MACOS_TEST_DESK_PINYIN === '1';
+const keymap = process.env.MACOS_TEST_DESK_KEYMAP === '1';
+const caps = process.env.MACOS_TEST_DESK_CAPS === '1';
+const mac = process.env.MACOS_TEST_MAC_SSH;
+const fixtureRoot = process.env.MACOS_TEST_FIXTURE_ROOT;
+const marker = (part) => `${productID} Mac ` + part + ' ' + crypto.randomUUID() + ' 中文';
+const macHost = () => {
+  if (!mac || !/^[A-Za-z0-9][A-Za-z0-9_.@-]*$/.test(mac)) throw new Error('Set MACOS_TEST_MAC_SSH to a valid SSH host alias');
+  return mac;
+};
+const ssh = (...args) => execFileSync('ssh', ['-o', 'BatchMode=yes', macHost(), ...args], {
   encoding: 'utf8', timeout: 5000,
 }).trim();
 const clipboard = (command, input) =>
-  execFileSync('ssh', ['-o', 'BatchMode=yes', mac, '/usr/bin/env', 'LC_ALL=en_US.UTF-8', '/usr/bin/' + command], {
+  execFileSync('ssh', ['-o', 'BatchMode=yes', macHost(), '/usr/bin/env', 'LC_ALL=en_US.UTF-8', '/usr/bin/' + command], {
     input, encoding: 'utf8', timeout: 5000,
   });
 
@@ -46,8 +52,8 @@ async function verifyClipboard(page) {
   const receive = marker('native clipboard');
   try {
     await page.evaluate(async ({ send }) => {
-      const { csrf, sessionId } = window.__yoodeskDesk;
-      const r = await fetch(`/yoodesk/webclient/desk/api/v2/sessions/${sessionId}/clipboard/`, {
+      const { csrf, sessionId } = window[document.documentElement.dataset.productId + '-desk-diagnostics'];
+      const r = await fetch(`/${document.documentElement.dataset.productId}/webclient/desk/api/v2/sessions/${sessionId}/clipboard/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'X-Request-ID': crypto.randomUUID() },
         body: JSON.stringify({ kind: 'text', text: send }),
@@ -57,8 +63,8 @@ async function verifyClipboard(page) {
     assert.equal(clipboard('pbpaste'), send, 'Mac did not receive clipboard text');
     clipboard('pbcopy', receive);
     await page.waitForFunction(async (text) => {
-      const { sessionId } = window.__yoodeskDesk;
-      const r = await fetch(`/yoodesk/webclient/desk/api/v2/sessions/${sessionId}/clipboard/`);
+      const { sessionId } = window[document.documentElement.dataset.productId + '-desk-diagnostics'];
+      const r = await fetch(`/${document.documentElement.dataset.productId}/webclient/desk/api/v2/sessions/${sessionId}/clipboard/`);
       return r.ok && (await r.json()).data?.text === text;
     }, receive, { timeout: 10000 });
   } finally {
@@ -67,9 +73,10 @@ async function verifyClipboard(page) {
 }
 
 async function verifyInput(page) {
-  const id = 'yoodesk' + crypto.randomUUID().replaceAll('-', '');
+  const id = productID + crypto.randomUUID().replaceAll('-', '');
   const text = pinyin ? '你好' : caps ? 'aBCd' : id;
-  const root = '/Users/coder/YooDesk-macos-lab/artifacts/macos-desk-witness/';
+  if (!/^\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+$/.test(fixtureRoot ?? '') || /(?:^|\/)\.{1,2}(?:\/|$)/.test(fixtureRoot)) throw new Error('Set MACOS_TEST_FIXTURE_ROOT to an absolute fixture directory');
+  const root = `${fixtureRoot}/macos-desk-witness/`;
   const result = root + id;
   const mode = keymap ? ['--keymap'] : pinyin ? ['--pinyin'] : [];
   ssh('/usr/bin/open', '-n', root + 'DeskWitness.app', '--args', result, text, ...mode);
@@ -140,7 +147,7 @@ async function verifyInput(page) {
 async function verifyChat(page, context) {
   const local = await context.newPage();
   try {
-    await local.goto('http://127.0.0.1:30445/yoodesk/webadmin/', { timeout: 8000 });
+    await local.goto(`http://127.0.0.1:30445/${productID}/webadmin/`, { timeout: 8000 });
     const outgoing = marker('viewer chat');
     const reply = marker('Mac chat');
     await page.bringToFront();
@@ -151,13 +158,13 @@ async function verifyChat(page, context) {
     await page.click('#chat-send');
     let room;
     for (const deadline = Date.now() + 12000; !room && Date.now() < deadline;) {
-      room = await local.evaluate(async (text) => {
-        const r = await fetch('/yoodesk/webadmin/api/v2/chat/');
+      room = await local.evaluate(async ({ text, path }) => {
+        const r = await fetch(path);
         if (!r.ok) return null;
         return (await r.json()).data?.rooms?.find((candidate) =>
           candidate.history.items.some((message) => message.text === text),
         )?.conversation_id ?? null;
-      }, outgoing);
+      }, { text: outgoing, path: `/${productID}/webadmin/api/v2/chat/` });
       if (!room) await new Promise((resolve) => setTimeout(resolve, 200));
     }
     assert.equal(typeof room, 'string', 'Mac admin did not receive viewer chat');
@@ -173,9 +180,10 @@ async function verifyChat(page, context) {
 
 // 按既有 Desk 文件验收规格：64 个 4 KiB 文件，四路并发；直连 128 MiB 双向。
 async function verifyFiles(page, large) {
-  return page.evaluate(async ({ large }) => {
-    const { csrf, sessionId } = window.__yoodeskDesk;
-    const url = `/yoodesk/webclient/desk/api/v2/sessions/${sessionId}/endpoint/`;
+  if (!/^\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+$/.test(fixtureRoot ?? '') || /(?:^|\/)\.{1,2}(?:\/|$)/.test(fixtureRoot)) throw new Error('Set MACOS_TEST_FIXTURE_ROOT to an absolute fixture directory');
+  return page.evaluate(async ({ large, directory }) => {
+    const { csrf, sessionId } = window[document.documentElement.dataset.productId + '-desk-diagnostics'];
+    const url = `/${document.documentElement.dataset.productId}/webclient/desk/api/v2/sessions/${sessionId}/endpoint/`;
     const invoke = async (action, fields = {}) => {
       const r = await fetch(url, {
         method: 'POST',
@@ -187,7 +195,7 @@ async function verifyFiles(page, large) {
       return body.data;
     };
     const root_id = 'system';
-    const dir = 'Users/coder/YooDesk-macos-lab/artifacts/browser-files-' + crypto.randomUUID();
+    const dir = `${directory}/browser-files-` + crypto.randomUUID();
     await invoke('files.create', { root_id, path: dir, kind: 'directory' });
     const hash = async (data) => new Uint8Array(await crypto.subtle.digest('SHA-256', data)).toString();
     const transfer = async (name, size) => {
@@ -244,7 +252,7 @@ async function verifyFiles(page, large) {
     } finally {
       await invoke('files.delete', { root_id, path: dir, kind: 'directory' });
     }
-  }, { large });
+  }, { large, directory: fixtureRoot.slice(1) });
 }
 try {
   for (const path of process.argv.slice(2).length
@@ -271,12 +279,12 @@ try {
       await page.fill('#credential', settings.password, { timeout: 15000 });
       await page.click('#login-form button[type=submit]');
       phase = 'video';
-      await page.waitForFunction(() => window.__yoodeskDesk?.decodedFrames > 1, null, {
+      await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames > 1, null, {
         timeout: 35000,
       });
       const evidence = await page.evaluate(async () => {
-        const desk = window.__yoodeskDesk;
-        const transport = (await window.__yoodeskTransportReady)?.state;
+        const desk = window[document.documentElement.dataset.productId + '-desk-diagnostics'];
+        const transport = (await window[`${document.documentElement.dataset.productId}-transport-ready`])?.state;
         return {
           decodedFrames: desk.decodedFrames,
           readOnly: desk.readOnly,
@@ -321,7 +329,7 @@ try {
       failures++;
       const status = await page.evaluate(() => ({
         transport: document.documentElement.dataset.transportState,
-        decodedFrames: window.__yoodeskDesk?.decodedFrames ?? 0,
+        decodedFrames: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames ?? 0,
         hint: [...document.querySelectorAll('[role="alert"], #login-error, #error')]
           .filter((e) => e.getClientRects().length > 0)
           .map((e) => e.textContent.trim())

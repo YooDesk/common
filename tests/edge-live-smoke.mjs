@@ -1,4 +1,7 @@
 // 正式Edge本站管理验收；凭据只从受保护文件读取，初始化码仅经stdin，报告无秘密。
+import { productDirectoryName } from './product-id.mjs';
+import { liveOrigin } from './live-origin.mjs';
+import { productID } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -8,12 +11,12 @@ const argument = (name, fallback) => {
   const position = args.indexOf(name);
   return position < 0 ? fallback : args[position + 1];
 };
-const origin = new URL(argument('--origin', 'https://107-148-253-45.sslip.io')).origin;
-const base = `${origin}/yoodesk/`;
+const origin = liveOrigin(argument('--origin', process.env.EDGE_ORIGIN), '--origin or EDGE_ORIGIN');
+const base = `${origin}/${productID}/`;
 const output = resolve(argument('--output', '../artifacts/edge-live-account'));
 const credentialFile = argument(
   '--credentials-file',
-  join(process.env.LOCALAPPDATA, 'YooDesk', 'credentials', 'edge-admin.json'),
+  join(process.env.LOCALAPPDATA, productDirectoryName, 'credentials', 'edge-admin.json'),
 );
 const report = { origin, checks: [], initialized: false, passed: false };
 let phase = 'configuration';

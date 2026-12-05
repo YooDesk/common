@@ -50,7 +50,18 @@ pub fn configure(root: &std::path::Path) -> std::path::PathBuf {
     );
     let name = field("display_name");
     assert!(name.chars().count() <= 80, "display_name过长");
-    let _ = (field("publisher"), field("version"));
+    let publisher = field("publisher");
+    let version = field("version");
+    let ports = brand["host_ports"].as_object().expect("Missing product host_ports");
+    assert_eq!(ports.len(), 3, "Expected exactly three product host ports");
+    let port = |name: &str| {
+        ports.get(name).and_then(serde_json::Value::as_u64)
+            .filter(|value| (1024..=65535).contains(value))
+            .unwrap_or_else(|| panic!("Invalid product host port: {name}"))
+    };
+    let [https, loopback, connector] = [port("https"), port("loopback"), port("connector")];
+    assert!(https != loopback && https != connector && loopback != connector,
+            "Product host ports must be distinct");
     let directory = file
         .parent()
         .expect("品牌目录")
@@ -82,13 +93,60 @@ pub fn configure(root: &std::path::Path) -> std::path::PathBuf {
         "图标必须介于1字节和1MiB"
     );
     println!("cargo:rerun-if-changed={}", icon.display());
-    let output = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR")).join("product-icon");
+    let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
+    fs::write(out.join("product-id"), id).expect("Write compiled product ID");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        fs::write(out.join("product.rc"), windows_resources(id, name, publisher, version, 1))
+            .expect("Write Windows product resources");
+        fs::write(out.join("product-library.rc"), windows_resources(id, name, publisher, version, 2))
+            .expect("Write Windows library resources");
+    }
+    let output = out.join("product-icon");
     fs::write(&output, bytes).expect("写入品牌图标");
     println!("cargo:rustc-env=PRODUCT_ID={id}");
     println!("cargo:rustc-env=PRODUCT_DISPLAY_NAME={name}");
+    println!("cargo:rustc-env=PRODUCT_HTTPS_PORT={https}");
+    println!("cargo:rustc-env=PRODUCT_LOOPBACK_PORT={loopback}");
+    println!("cargo:rustc-env=PRODUCT_CONNECTOR_PORT={connector}");
     println!("cargo:rustc-env=PRODUCT_ICON_PATH={}", output.display());
     println!("cargo:rustc-env=PRODUCT_ICON_MIME={mime}");
     icon
+}
+
+fn windows_resources(id: &str, name: &str, publisher: &str, version: &str, file_type: u8) -> Vec<u8> {
+    let quote = |value: &str| value.replace('\\', "\\\\").replace('"', "\"\"");
+    let name = quote(name);
+    let publisher = quote(publisher);
+    let version = quote(version);
+    let script = format!(
+        r#"LANGUAGE 9, 1
+1 ICON "product.ico"
+1 VERSIONINFO
+FILEOS 0x40004
+FILETYPE {file_type}
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "ProductName", "{name}\0"
+      VALUE "CompanyName", "{publisher}\0"
+      VALUE "InternalName", "{id}\0"
+      VALUE "FileVersion", "{version}\0"
+      VALUE "ProductVersion", "{version}\0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END
+"#
+    );
+    std::iter::once(0xfeffu16)
+        .chain(script.encode_utf16())
+        .flat_map(u16::to_le_bytes)
+        .collect()
 }
 
 fn read_input(reader: impl std::io::Read, limit: usize) -> std::io::Result<Vec<u8>> {
@@ -108,10 +166,18 @@ fn read_input(reader: impl std::io::Read, limit: usize) -> std::io::Result<Vec<u
     Ok(bytes)
 }
 
-/// Windows Explorer reads the native icon from the EXE resources. Link the
-/// same product icon into both installed executables before signing.
+/// Link the shared product icon and identity into the installed Windows executables.
 #[allow(dead_code)]
 pub fn configure_executable_icon(root: &std::path::Path, logo: &std::path::Path) {
+    link_windows_resources(root, logo, "product", "rustc-link-arg-bins");
+}
+
+#[allow(dead_code)]
+pub fn configure_library_resources(root: &std::path::Path, logo: &std::path::Path) {
+    link_windows_resources(root, logo, "product-library", "rustc-cdylib-link-arg");
+}
+
+fn link_windows_resources(root: &std::path::Path, logo: &std::path::Path, stem: &str, directive: &str) {
     use std::{env, fs, path::PathBuf, process::Command};
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
@@ -133,11 +199,12 @@ pub fn configure_executable_icon(root: &std::path::Path, logo: &std::path::Path)
             .success(),
         "生成 Windows 产品图标失败；请先在 frontend 执行 npm ci"
     );
-    fs::write(out.join("product.rc"), "1 ICON \"product.ico\"\r\n").expect("写入 Windows 图标资源");
     let compile = |compiler: &std::path::Path| {
         Command::new(compiler)
             .current_dir(&out)
-            .args(["/nologo", "/fo", "product.res", "product.rc"])
+            .args(["/nologo", "/fo"])
+            .arg(format!("{stem}.res"))
+            .arg(format!("{stem}.rc"))
             .status()
     };
     let status = compile(std::path::Path::new("rc.exe"))
@@ -169,8 +236,8 @@ pub fn configure_executable_icon(root: &std::path::Path, logo: &std::path::Path)
         .expect("编译 Windows 图标资源需要 Windows SDK");
     assert!(status.success(), "Windows 图标资源编译失败");
     println!(
-        "cargo:rustc-link-arg-bins={}",
-        out.join("product.res").display()
+        "cargo:{directive}={}",
+        out.join(format!("{stem}.res")).display()
     );
 }
 

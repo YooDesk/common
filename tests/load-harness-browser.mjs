@@ -28,7 +28,7 @@ fixture.listen(0, '127.0.0.1');
 await once(fixture, 'listening');
 let browser;
 try {
-  const executablePath = process.env.YOODESK_QA_BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : undefined);
+  const executablePath = process.env.REMOTE_ACCESS_QA_BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : undefined);
   browser = await chromium.launch({ executablePath, headless: true });
   const context = await browser.newContext();
   const origin = `http://127.0.0.1:${fixture.address().port}`;

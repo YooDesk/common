@@ -1,4 +1,5 @@
 export function recordingJournal() {
+  const product = document.documentElement.dataset.productId;
   const worker = new Worker(new URL('./recording-writer.js', import.meta.url), { type: 'module' });
   let next = 0;
   const pending = new Map();
@@ -29,7 +30,7 @@ export function recordingJournal() {
         const id = ++next;
         pending.set(id, { resolve, reject });
         try {
-          worker.postMessage({ id, command, ...options }, options.bytes ? [options.bytes] : []);
+          worker.postMessage({ id, command, ...options, product }, options.bytes ? [options.bytes] : []);
         } catch (error) {
           pending.delete(id);
           reject(error);

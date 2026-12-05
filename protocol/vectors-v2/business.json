@@ -130,8 +130,8 @@
         "target_authentication": "pending",
         "stream_profile": "rdcleanpath.v1",
         "features": [],
-        "event_url": "/yoodesk/webclient/rdp/api/v2/sessions/00000000-0000-4000-8000-000000000001/events/",
-        "stream_url": "/yoodesk/webclient/rdp/api/v2/sessions/00000000-0000-4000-8000-000000000001/stream/",
+        "event_url": "/example-product/webclient/rdp/api/v2/sessions/00000000-0000-4000-8000-000000000001/events/",
+        "stream_url": "/example-product/webclient/rdp/api/v2/sessions/00000000-0000-4000-8000-000000000001/stream/",
         "access_mode": "local",
         "access_expires_at": "2030-01-01T00:00:00Z"
       },
@@ -154,8 +154,8 @@
         "target_authentication": "pending",
         "stream_profile": "rdcleanpath.v1",
         "features": [],
-        "event_url": "/yoodesk/webclient/rdp/api/v2/sessions/00000000-0000-4000-8000-000000000001/events/",
-        "stream_url": "/yoodesk/webclient/rdp/api/v2/sessions/00000000-0000-4000-8000-000000000001/stream/",
+        "event_url": "/example-product/webclient/rdp/api/v2/sessions/00000000-0000-4000-8000-000000000001/events/",
+        "stream_url": "/example-product/webclient/rdp/api/v2/sessions/00000000-0000-4000-8000-000000000001/stream/",
         "access_mode": "local",
         "access_expires_at": "2030-01-01T00:00:00Z"
       },
@@ -181,8 +181,8 @@
         "target_authentication": "pending",
         "stream_profile": "rdcleanpath.v1",
         "features": [],
-        "event_url": "/yoodesk/webclient/rdp/api/v2/sessions/00000000-0000-4000-8000-000000000001/events/",
-        "stream_url": "/yoodesk/webclient/rdp/api/v2/sessions/00000000-0000-4000-8000-000000000001/stream/",
+        "event_url": "/example-product/webclient/rdp/api/v2/sessions/00000000-0000-4000-8000-000000000001/events/",
+        "stream_url": "/example-product/webclient/rdp/api/v2/sessions/00000000-0000-4000-8000-000000000001/stream/",
         "access_mode": "local",
         "access_expires_at": "2030-01-01T00:00:00Z"
       }

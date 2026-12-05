@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://yoodesk.invalid/protocol/desk-stream-control-v1.schema.json",
+  "$id": "urn:raccess:desk-stream-control:v1",
   "title": "Desk stream flow control v1",
   "oneOf": [
     {

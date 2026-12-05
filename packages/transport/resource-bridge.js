@@ -2,6 +2,11 @@ const installed = new WeakMap();
 const preparing = new WeakMap();
 const MAX_BYTES = 16 << 20;
 
+function byProduct(cache, context) {
+  if (!cache.has(context)) cache.set(context, new Map());
+  return cache.get(context);
+}
+
 export function resourceURL(input, origin, prefix) {
   const url = new URL(input, origin);
   if (url.origin !== origin || url.username || url.password || url.hash ||
@@ -22,9 +27,10 @@ export function relayDecoder(url, path, prefix) {
 
 export function installResourceBridge(transport, context = window) {
   if (transport.state.path !== 'stun') return Promise.resolve();
-  if (installed.has(context)) return installed.get(context);
+  const products = byProduct(installed, context);
+  if (products.has(transport.productID)) return products.get(transport.productID);
   const pending = start(transport, context);
-  installed.set(context, pending);
+  products.set(transport.productID, pending);
   return pending;
 }
 
@@ -32,6 +38,7 @@ async function start(transport, context) {
   if (context.parent !== context || !context.navigator.serviceWorker) return;
   const origin = context.location.origin;
   const prefix = `/${transport.productID}/webclient/`;
+  const ownerKey = `${transport.productID}-resource-owner`;
   const service = context.navigator.serviceWorker;
   const fetchResource = context.fetch.bind(context);
   const owner = context.crypto.randomUUID();
@@ -113,18 +120,19 @@ async function start(transport, context) {
     service.removeEventListener('message', discover);
     service.removeEventListener('controllerchange', changed);
     port?.close();
-    delete context.__yoodeskResourceOwner;
+    if (context[ownerKey] === owner) delete context[ownerKey];
   };
   service.addEventListener('message', discover);
   service.addEventListener('controllerchange', changed);
   context.addEventListener('pagehide', close, {once: true});
   await bind();
-  context.__yoodeskResourceOwner = owner;
+  if (!closed) context[ownerKey] = owner;
 }
 
 export function prepareResourceBridge(productID, context = window) {
   if (context.parent !== context || !context.navigator.serviceWorker) return Promise.resolve();
-  if (!preparing.has(context)) {
+  const products = byProduct(preparing, context);
+  if (!products.has(productID)) {
     const service = context.navigator.serviceWorker;
     const prefix = `/${productID}/webclient/`;
     const ready = service.register(`${prefix}transport-worker.js`, {
@@ -150,7 +158,7 @@ export function prepareResourceBridge(productID, context = window) {
       }
       return service.ready;
     });
-    preparing.set(context, ready);
+    products.set(productID, ready);
   }
-  return preparing.get(context);
+  return products.get(productID);
 }

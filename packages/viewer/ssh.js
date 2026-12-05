@@ -582,7 +582,7 @@ initAccess(
     $('connection-new-tab').hidden = !profiles.canManage;
     $('new-tab').disabled = !profiles.canManage;
     renderHosts();
-    if (new URLSearchParams(window.__yoodeskViewer?.query ?? location.search).get('gateway') === '1' && targets.length === 1)
+    if (new URLSearchParams(window[`${product}-viewer`]?.query ?? location.search).get('gateway') === '1' && targets.length === 1)
       await create(targets[0]);
   },
   async () => {

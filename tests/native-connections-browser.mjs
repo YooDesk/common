@@ -1,4 +1,5 @@
 // Ubuntu实际页面：本机首项、其他主机连接、浅色、标题和配置CRUD/重启保留。
+import { productID, productName } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -24,7 +25,7 @@ let csrf;
 async function api(cap, path, method = 'GET', body = null) {
   return page.evaluate(
     async ({ cap, path, method, body, csrf }) => {
-      const r = await fetch(`/yoodesk/webclient/${cap}/api/v2/${path}`, {
+      const r = await fetch(`/${document.documentElement.dataset.productId}/webclient/${cap}/api/v2/${path}`, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -43,7 +44,7 @@ async function api(cap, path, method = 'GET', body = null) {
 }
 async function visit(cap) {
   await page.goto(
-    `${cfg.public_origin}/yoodesk/webclient/${cap}/${cap === 'ssh' ? '' : '?viewer=1'}`,
+    `${cfg.public_origin}/${productID}/webclient/${cap}/${cap === 'ssh' ? '' : '?viewer=1'}`,
   );
   if (await page.locator('#credential').isVisible()) {
     await page.fill(
@@ -54,10 +55,10 @@ async function visit(cap) {
   }
   await page.waitForFunction(() => !document.body.classList.contains('login-required'));
   csrf = await page.evaluate(async () => {
-    const r = await fetch('/yoodesk/webclient/access/v2/session/');
+    const r = await fetch(`/${document.documentElement.dataset.productId}/webclient/access/v2/session/`);
     return (await r.json()).data.csrf_token;
   });
-  assert.equal(await page.title(), `YooDesk-${cap.toUpperCase()}`);
+  assert.equal(await page.title(), `${productName}-${cap.toUpperCase()}`);
 }
 async function reveal() {
   await page.locator('#toolbar-reveal').hover();
@@ -85,7 +86,7 @@ try {
         document.querySelector('#status').dataset.state === 'active' &&
         document.querySelector('#target').selectedOptions[0].textContent === '浏览器新建VNC测试',
     );
-    assert.equal(await page.title(), 'YooDesk-VNC');
+    assert.equal(await page.title(), `${productName}-VNC`);
     report.vncOtherHost = true;
     await reveal();
     await page

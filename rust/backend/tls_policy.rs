@@ -9,10 +9,10 @@ use std::sync::Arc;
 
 /// 显式 true/1 开启；false/0 或缺省关闭，非法配置直接拒绝。
 pub fn verification_enabled() -> Result<bool, String> {
-    match std::env::var("YOODESK_VERIFY_TLS_CERTIFICATE") {
+    match std::env::var(format!("{}_VERIFY_TLS_CERTIFICATE", env!("PRODUCT_ID").replace('-', "_"))) {
         Ok(value) => parse(Some(&value)),
         Err(std::env::VarError::NotPresent) => parse(None),
-        Err(_) => Err("invalid YOODESK_VERIFY_TLS_CERTIFICATE".into()),
+        Err(_) => Err("invalid TLS verification setting".into()),
     }
 }
 
@@ -20,7 +20,7 @@ fn parse(value: Option<&str>) -> Result<bool, String> {
     match value.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
         None | Some("false" | "0") => Ok(false),
         Some("true" | "1") => Ok(true),
-        _ => Err("invalid YOODESK_VERIFY_TLS_CERTIFICATE: use true or false".into()),
+        _ => Err("invalid TLS verification setting: use true or false".into()),
     }
 }
 

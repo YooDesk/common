@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import test from 'node:test';
-const source = await readFile(process.env.YOODESK_DESK_INPUT_SOURCE || new URL('../packages/desk/app.js', import.meta.url), 'utf8');
+const source = await readFile(process.env.DESK_INPUT_SOURCE || new URL('../packages/desk/app.js', import.meta.url), 'utf8');
 const events = (requests) => requests.flatMap(({payload}) => payload.type === 'batch' ? payload.events : [payload]);
 const start = source.indexOf('  function sendInput(payload) {');
 const end = source.indexOf('  function canvasPoint(event)', start);
@@ -15,7 +15,7 @@ function fixture() {
   const requests = [];
   let restarts = 0;
   const state = { sessionId: 'old', readonly: false, inputVersion: 0, modePending: false, inputController: new AbortController() };
-  const context = vm.createContext({
+  const context = vm.createContext({productId:'fixture-brand',
     state,
     performance,
     inputDiagnostic: { batches: 0, failures: 0, maxQueueMs: 0, maxRequestMs: 0 },
@@ -164,7 +164,7 @@ function modeFixture() {
   const f = fixture();
   Object.assign(f.context, {
     desiredReadonly: false,
-    window: {__yoodeskDesk: {}},
+    window: {'fixture-brand-desk-diagnostics': {}},
     pressedKeyboard: new Map(),
     extensions: {pause: async () => {}},
     clipboard: {start() {}}, chat: {start() {}},
@@ -183,11 +183,11 @@ function availabilityFixture(viewerMode) {
     return nodes.get(id);
   };
   const state = { viewerMode, controlAllowed: true, capabilities: { pointer: true, keyboard: true }, sessionId: 'same', modePending: false };
-  const context = vm.createContext({
+  const context = vm.createContext({productId:'fixture-brand',
     state, el: node, extensions: { updateAvailability() {} },
     clipboard: { stop() {} }, chat: { stop() {} },
     document: { body: { classList: { toggle() {} } } },
-    window: { __yoodeskDesk: {} }, updateKeyboardLock() {},
+    window: { 'fixture-brand-desk-diagnostics': {} }, updateKeyboardLock() {},
   });
   const start = source.indexOf('  function updateReadonlyControl() {');
   const end = source.indexOf('  if (invitationCredential)', start);

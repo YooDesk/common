@@ -30,8 +30,8 @@ export async function scopeFixtureCredentials(page, pageURL, token) {
 }
 
 // Serialized into the test renderer as one self-contained, credential-free function.
-export function installLoadHistogram() {
-  globalThis.__yoodeskLoadHistogram = () => {
+export function installLoadHistogram(productID) {
+  globalThis[`${productID}-load-histogram`] = () => {
     const bins = new Float64Array(256);
     let count = 0, maximum = 0;
     return {

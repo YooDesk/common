@@ -1,6 +1,7 @@
 // 真实Chromium验证Edge本地管理；所有身份仅存在于隔离夹具，报告不包含凭据。
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
+import { productID } from './product-id.mjs';
 import { fixtureMessages } from './fixture-messages.mjs';
 import { accountFormAction, accountFormResponse } from './account-qa-helpers.mjs';
 
@@ -14,7 +15,7 @@ const check = (value) => {
 };
 try {
   const config = JSON.parse((await messages.next()).value);
-  const base = `${config.origin}/yoodesk/`;
+  const base = `${config.origin}/${productID}/`;
   browser = await chromium.launch({
     channel: 'chromium',
     headless: true,

@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -14,7 +15,7 @@ const server = createServer((request, response) => {
   if (request.url === '/diagnostics.js') return response.end(source);
   const mode = new URL(request.url, 'http://localhost').searchParams.get('mode') || 'lan';
   const deferred = new URL(request.url, 'http://localhost').searchParams.has('deferred');
-  response.end(`<!doctype html><html data-product-id="yoodesk" data-capability="rdp"><body>
+  response.end(`<!doctype html><html data-product-id="${productID}" data-capability="rdp"><body>
     <div class="terminal-tools"><span id="status" data-state="active"></span></div>
     <script type="module">
       import {viewerDiagnostics} from '/diagnostics.js';
@@ -23,9 +24,9 @@ const server = createServer((request, response) => {
       const mode=${JSON.stringify(mode)};
       const transport=mode==='lan'?null:{getTransportState:async()=>({path:mode,pair:{local:mode==='turn'?'relay':'host',remote:'host',rttMs:450,bytesSent:40,bytesReceived:80,address:'secret-address'},grant:'secret-grant'})};
       const ready=${deferred} ? new Promise(resolve=>{window.releaseReady=()=>resolve(transport);}) : Promise.resolve(transport);
-      window.api=viewerDiagnostics({ready:()=>ready,product:'yoodesk',capability:'rdp'});
+      window.api=viewerDiagnostics({ready:()=>ready,product:'${productID}',capability:'rdp'});
       window.openTraffic=()=>{
-        const socket=new WebSocket('ws://'+location.host+'/yoodesk/webclient/rdp/api/v2/sessions/fixture/stream/');
+        const socket=new WebSocket('ws://'+location.host+'/${productID}/webclient/rdp/api/v2/sessions/fixture/stream/');
         socket.send('中文');socket.dispatchEvent(new MessageEvent('message',{data:new Uint8Array(4).buffer}));
       };
     </script></body></html>`);

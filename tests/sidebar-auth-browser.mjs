@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -34,7 +35,7 @@ page.on('response', async (response) => {
 page.on('pageerror', (e) => errors.push(e.message));
 async function visit(cap) {
   await page.goto(
-    `${cfg.public_origin}/yoodesk/webclient/${cap}/${cap === 'ssh' ? '' : '?viewer=1'}`,
+    `${cfg.public_origin}/${productID}/webclient/${cap}/${cap === 'ssh' ? '' : '?viewer=1'}`,
   );
   if (await page.locator('#credential').isVisible()) {
     await page.fill(
@@ -49,9 +50,9 @@ async function visit(cap) {
 async function api(path, method = 'GET', body = null) {
   return page.evaluate(
     async ({ path, method, body }) => {
-      const csrf = (await (await fetch('/yoodesk/webclient/access/v2/session/')).json()).data
+      const csrf = (await (await fetch(`/${document.documentElement.dataset.productId}/webclient/access/v2/session/`)).json()).data
         .csrf_token;
-      const r = await fetch(`/yoodesk/webclient/vnc/api/v2/${path}`, {
+      const r = await fetch(`/${document.documentElement.dataset.productId}/webclient/vnc/api/v2/${path}`, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -148,7 +149,7 @@ try {
     automaticReconnect: true,
   };
   assert.ok(
-    !(await readFile(`${root}/manual-test/yoodesk.connections.json`, 'utf8')).includes(
+    !(await readFile(`${root}/manual-test/${productID}.connections.json`, 'utf8')).includes(
       credentials.password,
     ),
   );

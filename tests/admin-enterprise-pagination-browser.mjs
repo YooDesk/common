@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { fixtureMessages } from './fixture-messages.mjs';
 
@@ -24,11 +25,11 @@ try {
     if (path.endsWith('/console/enterprise-keys')) keyRequests++;
   });
   phase = 'login';
-  await page.goto(config.origin + '/yoodesk/admin/login/');
+  await page.goto(config.origin + `/${productID}/admin/login/`);
   await page.getByLabel('用户名', { exact: true }).fill('operator');
   await page.getByLabel('密码', { exact: true }).fill(config.password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page.waitForURL('**/yoodesk/admin/');
+  await page.waitForURL(`**/${productID}/admin/`);
   await page.waitForFunction(() => document.body.dataset.directoryReady === 'true');
   if ((await page.locator('#directory_rows tr').count()) !== 50 || relationRequests || keyRequests)
     throw new Error('directory eagerly expanded child collections');

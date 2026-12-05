@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "YooDesk Edge local administration", "version": "2.0.0-candidate", "description": "Edge local identity is independent of Global business accounts and ICE. HTML form endpoints require exact Host/Origin, single-value fields, and independent Secure HttpOnly Strict cookies. Settings take effect after restart; registration approval remains authoritative at Global."},
-  "servers": [{"url": "/{product_id}", "variables": {"product_id": {"default": "yoodesk"}}}],
+  "info": {"title": "Edge local administration", "version": "2.0.0-candidate", "description": "Edge local identity is independent of Global business accounts and ICE. HTML form endpoints require exact Host/Origin, single-value fields, and independent Secure HttpOnly Strict cookies. Settings take effect after restart; registration approval remains authoritative at Global."},
+  "servers": [{"url": "/{product_id}", "variables": {"product_id": {"default": "example-product", "description": "Example only; use the product ID configured in common at build time."}}}],
   "paths": {
     "/admin/setup/": {
       "get": {"operationId": "edgeLocalSetupPage", "responses": {"200": {"description": "Setup form bound to independent browser cookie"}, "303": {"description": "Already initialized; redirect to local login"}, "503": {"description": "Local storage unavailable"}}},

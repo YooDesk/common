@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 // 真实SSH/SFTP：加密私钥、独立命令输出、多分片文件往返及清理。
 import { readFileSync } from 'node:fs';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
@@ -16,7 +17,7 @@ try {
   page.setDefaultTimeout(25000);
   page.on('pageerror', (error) => report.errors.push(error.name));
   report.phase = 'local_access';
-  await page.goto(config.origin + '/yoodesk/webclient/ssh/');
+  await page.goto(config.origin + `/${productID}/webclient/ssh/`);
   await page.locator('#credential').fill(config.access_password);
   await page.locator('#login-form button[type=submit]').click();
   await page.locator('#hosts .host-connect').first().click();
@@ -46,7 +47,7 @@ try {
   );
   report.encrypted_key_authenticated = true;
   report.phase = 'terminal_output';
-  const marker = 'YOODESK_SSH_' + randomUUID().replaceAll('-', '');
+  const marker = `${productID}-ssh-` + randomUUID().replaceAll('-', '');
   const encoded = [...Buffer.from(marker + '\n')]
     .map((value) => '\\x' + value.toString(16).padStart(2, '0'))
     .join('');
@@ -71,7 +72,7 @@ try {
       document.querySelector('#file-error').textContent === '' &&
       document.querySelector('#remote-files').children.length > 0,
   );
-  const name = 'yoodesk-lab-' + randomUUID() + '.bin';
+  const name = `${productID}-lab-` + randomUUID() + '.bin';
   const payload = randomBytes(2 * 1024 * 1024 + 73);
   const expected = createHash('sha256').update(payload).digest('hex');
   await page

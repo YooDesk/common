@@ -1,5 +1,5 @@
 // Windows/Linux 端侧能力入口。普通 fetch/WS 与产品会话共用认证和生命周期。
-window.createDeskExtensions = function ({ request, api, state, fileStreams }) {
+window[`${document.documentElement.dataset.productId}-desk-extensions`] = function ({ request, api, state, fileStreams }) {
   const el = (id) => document.getElementById(id);
   let caps = {};
   let audioContext;
@@ -8,8 +8,8 @@ window.createDeskExtensions = function ({ request, api, state, fileStreams }) {
   let audioEnabled = false;
   let timestamp = 0;
   let generation = 0;
-  const files = window.createDeskFiles({ request, api, state, fileStreams });
-  const diagnostic = () => (window.__yoodeskDesk ||= {});
+  const files = window[`${document.documentElement.dataset.productId}-desk-files`]({ request, api, state, fileStreams });
+  const diagnostic = () => (window[document.documentElement.dataset.productId + '-desk-diagnostics'] ||= {});
   const endpoint = (body, session = state.sessionId) => {
     if (!session) return Promise.reject(new Error("请先连接桌面"));
     return request("POST", `${api}/sessions/${session}/endpoint/`, body);
@@ -18,7 +18,7 @@ window.createDeskExtensions = function ({ request, api, state, fileStreams }) {
     el("message").textContent = error.message;
     el("message").classList.add("error");
   };
-  const audioOutput = window.createYooDeskAudioOutput({
+  const audioOutput = window[`${document.documentElement.dataset.productId}-audio-output`]({
     button: el('audio'), report: (text) => notify(new Error(text)),
     onNeeded() {
       audioEnabled = audioOutput.active;

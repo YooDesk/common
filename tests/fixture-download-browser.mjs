@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 import { verifyPlaywrightFixtureDownload } from './fixture-download.mjs';
 
 test('real Chromium fixture downloads bound acquisition and cancel actual HTTP/artifacts', async (t) => {
-  const expected = Buffer.from('YooDesk SFTP integration\n');
+  const expected = Buffer.from('SFTP integration fixture\n');
   const cancelled = new Map();
   const server = http.createServer((req, res) => {
     res.on('close', () => {

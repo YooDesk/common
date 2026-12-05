@@ -5,7 +5,7 @@ import (
 	"io/fs"
 )
 
-//go:embed *.json vectors-v2 history rustdesk rust drafts
+//go:embed *.schema.json
 var assets embed.FS
 
 func Bytes(name string) []byte {

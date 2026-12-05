@@ -3,12 +3,18 @@
 let access,
   fileName,
   offset = 0;
+let productID;
 const directory = () =>
   navigator.storage
     .getDirectory()
-    .then((root) => root.getDirectoryHandle('yoodesk-recordings', { create: true }));
-self.onmessage = async ({ data: { id, command, name, bytes, position } }) => {
+    .then((root) => root.getDirectoryHandle(`${productID}-recordings`, { create: true }));
+self.onmessage = async ({ data: { id, command, name, bytes, position, product } }) => {
   try {
+    if (typeof product !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(product)) {
+      throw new Error('Invalid recording product ID');
+    }
+    productID ??= product;
+    if (productID !== product) throw new Error('Recording product changed');
     const dir = await directory();
     let value;
     if (command === 'list') {

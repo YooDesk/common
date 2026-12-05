@@ -1,5 +1,5 @@
 #![allow(unsafe_code)]
-//! YooDesk native plugin ABI v1. Only C layouts, byte buffers and function pointers cross DLLs.
+//! Native plugin ABI v1. Only C layouts, byte buffers and function pointers cross DLLs.
 use std::ffi::{c_char, c_void};
 
 pub const ABI_VERSION: u32 = 1;

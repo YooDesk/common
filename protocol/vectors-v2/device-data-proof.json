@@ -13,7 +13,7 @@
       "iss": "https://global.example",
       "sub": "device-a",
       "aud": [
-        "https://global.example/yoodesk/api/v2/device-data/commit/"
+        "https://global.example/fixture-product/api/v2/device-data/commit/"
       ],
       "jti": "test-proof-identity",
       "purpose": "device:data-attach",
@@ -48,7 +48,7 @@
       "iss": "https://global.example",
       "sub": "device-a",
       "aud": [
-        "https://global.example/yoodesk/api/v2/device-data/commit/"
+        "https://global.example/fixture-product/api/v2/device-data/commit/"
       ],
       "jti": "test-proof-identity",
       "purpose": "browser:login",
@@ -74,7 +74,7 @@
       "iss": "https://global.example",
       "sub": "device-a",
       "aud": [
-        "https://global.example/yoodesk/api/v2/device-data/commit/"
+        "https://global.example/fixture-product/api/v2/device-data/commit/"
       ],
       "jti": "test-proof-identity",
       "purpose": "device:data-attach",
@@ -101,7 +101,7 @@
       "iss": "https://global.example",
       "sub": "device-a",
       "aud": [
-        "https://global.example/yoodesk/api/v2/device-data/commit/",
+        "https://global.example/fixture-product/api/v2/device-data/commit/",
         "https://other.example/commit/"
       ],
       "jti": "test-proof-identity",
@@ -128,7 +128,7 @@
       "iss": "https://global.example",
       "sub": "device-a",
       "aud": [
-        "https://global.example/yoodesk/api/v2/device-data/commit/"
+        "https://global.example/fixture-product/api/v2/device-data/commit/"
       ],
       "jti": "test-proof-identity",
       "purpose": "device:data-attach",
@@ -154,7 +154,7 @@
       "iss": "https://global.example",
       "sub": "device-a",
       "aud": [
-        "https://global.example/yoodesk/api/v2/device-data/commit/"
+        "https://global.example/fixture-product/api/v2/device-data/commit/"
       ],
       "jti": "untrusted\nidentifier",
       "purpose": "device:data-attach",
@@ -180,7 +180,7 @@
       "iss": "https://global.example",
       "sub": "device-a",
       "aud": [
-        "https://global.example/yoodesk/api/v2/device-data/commit/"
+        "https://global.example/fixture-product/api/v2/device-data/commit/"
       ],
       "jti": "test-proof-identity",
       "purpose": "device:data-attach",
@@ -225,7 +225,7 @@
       "iss": "https://global.example",
       "sub": "device-a",
       "aud": [
-        "https://global.example/yoodesk/api/v2/device-data/commit/"
+        "https://global.example/fixture-product/api/v2/device-data/commit/"
       ],
       "jti": "test-proof-identity",
       "purpose": "device:data-attach",

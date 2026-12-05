@@ -1,4 +1,7 @@
 // 真实Global入口的只读验收；可选管理员凭据只从调用者指定的受保护文件读取。
+import { productDirectoryName } from './product-id.mjs';
+import { liveOrigin } from './live-origin.mjs';
+import { productID, productName } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -9,17 +12,17 @@ const argument = (name, fallback) => {
   const position = args.indexOf(name);
   return position < 0 ? fallback : args[position + 1];
 };
-const origin = new URL(argument('--origin', 'https://yoodesk.leagsoft.com')).origin;
+const origin = liveOrigin(argument('--origin', process.env.GLOBAL_ORIGIN), '--origin or GLOBAL_ORIGIN');
 const output = resolve(argument('--output', '../artifacts/global-live-smoke'));
 const localCredentialFile = process.env.LOCALAPPDATA
-  ? join(process.env.LOCALAPPDATA, 'YooDesk', 'credentials', 'global-admin.json')
+  ? join(process.env.LOCALAPPDATA, productDirectoryName, 'credentials', 'global-admin.json')
   : undefined;
 const credentialFile = argument(
   '--credentials-file',
-  process.env.YOODESK_GLOBAL_ADMIN_CREDENTIALS_FILE ||
+  process.env.GLOBAL_ADMIN_CREDENTIALS_FILE ||
     (localCredentialFile && existsSync(localCredentialFile) ? localCredentialFile : undefined),
 );
-const base = `${origin}/yoodesk/`;
+const base = `${origin}/${productID}/`;
 const report = {
   origin,
   started_at: new Date().toISOString(),
@@ -149,7 +152,7 @@ try {
   const setup = await context.request.get(`${base}admin/setup/`, { maxRedirects: 0 });
   check(
     'initialized_setup_does_not_reinitialize',
-    setup.status() === 303 && setup.headers().location === '/yoodesk/admin/login/',
+    setup.status() === 303 && setup.headers().location === `/${productID}/admin/login/`,
     { status: setup.status() },
   );
   const csrf = await context.request.post(`${base}api/v2/admin/console/settings`, {
@@ -172,7 +175,7 @@ try {
     await page.waitForURL(`${base}admin/`);
     check(
       'authenticated_console_home',
-      await page.getByRole('heading', { name: 'YooDesk 管理后台', exact: true }).isVisible(),
+      await page.getByRole('heading', { name: `${productName} 管理后台`, exact: true }).isVisible(),
     );
     report.authenticated = true;
     phase = 'authenticated_read_only';
@@ -184,7 +187,7 @@ try {
     ]) {
       const [response] = await Promise.all([
         page.waitForResponse(
-          (reply) => new URL(reply.url()).pathname === `/yoodesk/api/v2/admin/console/${resource}`,
+          (reply) => new URL(reply.url()).pathname === `/${productID}/api/v2/admin/console/${resource}`,
         ),
         page.getByRole('tab', { name, exact: true }).click(),
       ]);

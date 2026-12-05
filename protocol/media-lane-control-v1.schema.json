@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://yoodesk.invalid/protocol/media-lane-control-v1.schema.json",
+  "$id": "urn:raccess:media-lane-control:v1",
   "title": "Opt-in authorized media control v1",
   "oneOf": [
     {

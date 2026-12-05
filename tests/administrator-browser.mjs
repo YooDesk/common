@@ -1,4 +1,5 @@
 // 普通Chromium真实表单与持久Cookie验收；只输出固定阶段，不输出身份、密码或Cookie。
+import { productID, productName } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import { fixtureMessages } from './fixture-messages.mjs';
@@ -11,7 +12,7 @@ let originClass = 'unknown';
 try {
   const config = JSON.parse((await messages.next()).value);
   const origin = new URL(config.origin).origin;
-  const base = `${origin}/yoodesk/`;
+  const base = `${origin}/${productID}/`;
   browser = await chromium.launch({
     channel: 'chromium',
     headless: true,
@@ -62,7 +63,7 @@ try {
     const [response] = await Promise.all([
       target.waitForResponse(
         (response) =>
-          new URL(response.url()).pathname === '/yoodesk/admin/login/' &&
+          new URL(response.url()).pathname === `/${productID}/admin/login/` &&
           response.request().method() === 'POST',
       ),
       target.getByRole('button', { name: '登录', exact: true }).click(),
@@ -144,7 +145,7 @@ try {
     const [response] = await Promise.all([
       target.waitForResponse(
         (reply) =>
-          new URL(reply.url()).pathname === '/yoodesk/admin/sites/' &&
+          new URL(reply.url()).pathname === `/${productID}/admin/sites/` &&
           reply.request().method() === 'POST',
       ),
       section.getByRole('button', { name: button, exact: true }).click(),
@@ -220,7 +221,7 @@ try {
     const [response] = await Promise.all([
       target.waitForResponse(
         (reply) =>
-          new URL(reply.url()).pathname === '/yoodesk/admin/relay-limits/' &&
+          new URL(reply.url()).pathname === `/${productID}/admin/relay-limits/` &&
           reply.request().method() === 'POST',
       ),
       target.getByRole('button', { name: action, exact: true }).click(),
@@ -263,7 +264,7 @@ try {
   await captureManagement('relay-limits');
   const state = await context.storageState();
   const adminCookies = state.cookies.filter((cookie) =>
-    /^__Host-yoodesk_admin_(session|csrf)$/.test(cookie.name),
+    ['session', 'csrf'].some((suffix) => cookie.name === `__Host-${productID}_admin_${suffix}`),
   );
   if (
     adminCookies.length !== 2 ||
@@ -291,7 +292,7 @@ try {
     const [reply] = await Promise.all([
       page.waitForResponse(
         (response) =>
-          new URL(response.url()).pathname === `/yoodesk/api/v2/admin/console/${endpoint}`,
+          new URL(response.url()).pathname === `/${productID}/api/v2/admin/console/${endpoint}`,
       ),
       page.getByRole('tab', { name, exact: true }).click(),
     ]);
@@ -303,7 +304,7 @@ try {
   const [savedSettings] = await Promise.all([
     page.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname === '/yoodesk/api/v2/admin/console/settings' &&
+        new URL(response.url()).pathname === `/${productID}/api/v2/admin/console/settings` &&
         response.request().method() === 'POST',
     ),
     page.locator('#settings').getByRole('button', { name: '保存配置', exact: true }).click(),
@@ -330,7 +331,7 @@ try {
   page = await context.newPage();
   observe(page);
   await page.goto(`${base}admin/`);
-  if (!(await page.getByRole('heading', { name: 'YooDesk 管理后台' }).isVisible()))
+  if (!(await page.getByRole('heading', { name: `${productName} 管理后台` }).isVisible()))
     throw new Error('browser context persistence');
 
   phase = 'authority_restart';

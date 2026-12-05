@@ -9,9 +9,9 @@ const wiring=source.split('\n').find(line=>line.includes("el('display').addEvent
 assert(start>=0&&end>start&&wiring);
 function fixture(){
   let listener;const calls=[],controller=new AbortController();
-  const scope=vm.createContext({connectionWanted:true,connectorAccess:false,
+  const scope=vm.createContext({productId:'fixture-brand',connectionWanted:true,connectorAccess:false,
     connectionGeneration:3,connectionController:controller,retryDelay:8000,streamOpenedAt:null,lastPong:100,
-    performance:{now:()=>1000},window:{__yoodeskDesk:{}},navigator:{onLine:true},
+    performance:{now:()=>1000},window:{'fixture-brand-desk-diagnostics':{}},navigator:{onLine:true},
     disconnect(){calls.push('disconnect');},setStatus(){},scheduleConnection(delay){calls.push(delay);},
     el(id){assert.equal(id,'display');return {addEventListener(type,fn){assert.equal(type,'change');listener=fn;}};}});
   vm.runInContext(source.slice(start,end)+'\n'+wiring,scope);
@@ -20,7 +20,7 @@ function fixture(){
 test('a requested display change aborts old work and schedules immediately despite prior failure backoff',()=>{
   const f=fixture();f.change();assert.deepEqual(f.calls,['disconnect',0]);
   assert(f.controller.signal.aborted);assert.equal(f.scope.connectionGeneration,4);
-  assert.equal(f.scope.retryDelay,500);assert.equal(f.scope.window.__yoodeskDesk.lastReconnectReason,'display_changed');
+  assert.equal(f.scope.retryDelay,500);assert.equal(f.scope.window['fixture-brand-desk-diagnostics'].lastReconnectReason,'display_changed');
 });
 test('actual unexpected disconnects retain their existing bounded backoff',()=>{
   const f=fixture();f.scope.restartConnection(true,'events_closed');

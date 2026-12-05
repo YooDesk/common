@@ -14,7 +14,7 @@ const server = createServer(async (req, res) => {
   res.end(
     script
       ? await readFile(`${root}/frontend/packages/viewer${req.url}`)
-      : '<span id="status" data-state="active"></span><p id="message"></p><canvas id="screen" width="640" height="360"></canvas><button id="record" data-record-canvas="#screen" data-record-name="test">录屏</button><script type="module" src="/recording.js"></script>',
+      : '<html data-product-id="recording-fixture"><span id="status" data-state="active"></span><p id="message"></p><canvas id="screen" width="640" height="360"></canvas><button id="record" data-record-canvas="#screen" data-record-name="test">录屏</button><script type="module" src="/recording.js"></script>',
   );
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -74,7 +74,7 @@ async function exportFile(page, name, out, journal = false) {
     async ({ name, journal }) => {
       let dir = await navigator.storage.getDirectory();
       if (journal) {
-        dir = await dir.getDirectoryHandle('yoodesk-recordings');
+        dir = await dir.getDirectoryHandle(`${document.documentElement.dataset.productId}-recordings`);
         for await (const [entry, handle] of dir.entries())
           if (handle.kind === 'file') {
             name = entry;

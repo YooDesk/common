@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 // 真实VNC桌面：密码握手、实际像素和鼠标输入；秘密只从stdin读取。
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -21,7 +22,7 @@ try {
   });
   page.on('pageerror', (error) => report.errors.push(error.name));
   report.phase = 'local_access';
-  await page.goto(config.origin + '/yoodesk/webclient/vnc/?viewer=1&target=local-vnc');
+  await page.goto(config.origin + `/${productID}/webclient/vnc/?viewer=1&target=local-vnc`);
   await page.locator('#credential').fill(config.access_password);
   await page.locator('#login-form button[type=submit]').click();
   report.phase = 'vnc_authentication';

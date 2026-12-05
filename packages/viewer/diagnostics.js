@@ -62,6 +62,7 @@ export function observeViewerSockets(scope, { product, capability, traffic, reco
 }
 
 export function viewerDiagnostics({ ready, product, capability }) {
+  const diagnosticsKey = `${product}-viewer-diagnostics`;
   let parentDiagnostics;
   try {
     if (
@@ -70,7 +71,7 @@ export function viewerDiagnostics({ ready, product, capability }) {
       window.parent.document.documentElement.dataset.productId === product &&
       window.parent.document.documentElement.dataset.capability === capability
     )
-      parentDiagnostics = window.parent.__yoodeskViewerDiagnostics;
+      parentDiagnostics = window.parent[diagnosticsKey];
   } catch (error) {
     if (error.name !== 'SecurityError') throw error;
   }
@@ -109,7 +110,7 @@ export function viewerDiagnostics({ ready, product, capability }) {
     events: events.map((entry) => ({ ...entry })),
   });
   const api = { traffic, snapshot };
-  if (!parentDiagnostics) window.__yoodeskViewerDiagnostics = api;
+  if (!parentDiagnostics) window[diagnosticsKey] = api;
   let button, dialog, report;
   const labels = { stun: 'STUN 直连', turn: 'TURN 中继', websocket: 'WSS 中继' };
   const bytes = (value) => (value === null ? '不可用' : `${(value / 1024).toFixed(1)} KiB`);
@@ -174,7 +175,7 @@ export function viewerDiagnostics({ ready, product, capability }) {
       );
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `yoodesk-${capability}-diagnostics.json`;
+      anchor.download = `${product}-${capability}-diagnostics.json`;
       document.body.append(anchor);
       anchor.click();
       anchor.remove();
@@ -186,8 +187,8 @@ export function viewerDiagnostics({ ready, product, capability }) {
     const current = generation;
     pending = current;
     try {
-      const owner = window.__yoodeskTransportReady
-        ? await window.__yoodeskTransportReady
+      const owner = window[`${product}-transport-ready`]
+        ? await window[`${product}-transport-ready`]
         : transport;
       if (owner) {
         const next = transportSummary(await owner.getTransportState());
@@ -247,6 +248,7 @@ export function viewerDiagnostics({ ready, product, capability }) {
     clearInterval(timer);
     restore?.();
     if (!event.persisted) {
+      if (window[diagnosticsKey] === api) delete window[diagnosticsKey];
       observer?.disconnect();
       window.removeEventListener('online', online);
       window.removeEventListener('offline', online);

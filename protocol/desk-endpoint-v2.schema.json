@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://yoodesk.invalid/protocol/desk-endpoint-v2.schema.json",
+  "$id": "urn:raccess:desk-endpoint:v2",
   "title": "Desk endpoint extension request v2",
   "$defs": {
     "path": {

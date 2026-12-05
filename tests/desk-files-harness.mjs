@@ -96,7 +96,7 @@ export function harness(handler, { fileStreams = false } = {}) {
   const window = {};
   const context = vm.createContext({
     window,
-    document: { getElementById: el, createElement: (tag) => new Element(tag) },
+    document: { documentElement: {dataset: {productId: 'fixture-brand'}}, getElementById: el, createElement: (tag) => new Element(tag) },
     performance,
     Uint8Array,
     Blob,
@@ -108,7 +108,7 @@ export function harness(handler, { fileStreams = false } = {}) {
     clearTimeout() {},
   });
   vm.runInContext(source, context);
-  const controller = window.createDeskFiles({
+  const controller = window['fixture-brand-desk-files']({
     api: '/desk',
     state,
     fileStreams,

@@ -361,7 +361,7 @@ mod catalog_tests {
         let saved = catalog.put(target, None).unwrap();
         assert!(std::path::Path::new(&config.connection_profiles_file).exists());
         let config_path = dir.join("config.json");
-        let raw = serde_json::json!({"product_id":"yoodesk","public_origin":"https://127.0.0.1:30443","bind":"127.0.0.1:30443","certificate":"cert.pem","private_key":"key.pem","access_key_file":"access.key","connection_profiles_file":"profiles.json","targets":[saved.clone()]});
+        let raw = serde_json::json!({"product_id":env!("PRODUCT_ID"),"public_origin":"https://127.0.0.1:30443","bind":"127.0.0.1:30443","certificate":"cert.pem","private_key":"key.pem","access_key_file":"access.key","connection_profiles_file":"profiles.json","targets":[saved.clone()]});
         std::fs::write(&config_path, raw.to_string()).unwrap();
         let restored = crate::config::Config::load(&config_path).unwrap();
         let mut restored = Catalog::new(&restored);

@@ -7,13 +7,18 @@ import { collectLicenses } from './build-licenses.mjs';
 const checkOnly = process.argv.includes('--check');
 const viewerOutput = 'viewerui/transport.js';
 const workerOutput = 'viewerui/resource-worker.js';
+const productFile = process.env.PRODUCT_BRAND_FILE || new URL('./product.json', import.meta.url);
+const { product_id: productID } = JSON.parse(await readFile(productFile, 'utf8'));
+if (typeof productID !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(productID)) {
+  throw new Error('Invalid product ID in browser build definition');
+}
 const sdk = await build({
   entryPoints: ['packages/transport/index.js'],
   outfile: 'dist/sdk.js',
   write: !checkOnly,
   bundle: true,
   format: 'iife',
-  globalName: 'YooDeskTransport',
+  globalName: `globalThis[${JSON.stringify(`${productID}-transport-sdk`)}]`,
   platform: 'browser',
   target: 'chrome120',
   sourcemap: true,

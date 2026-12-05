@@ -5,7 +5,7 @@ import test from 'node:test';
 import { carrierDecoder, ResumableCarrier } from '../packages/transport/resume.js';
 import { launchFixture } from './fixture-process.mjs';
 
-const fixturePath = process.env.YOODESK_RESUME_FIXTURE;
+const fixturePath = process.env.RESUME_FIXTURE;
 
 test('Connector and JS replay bytes across real loopback WebSockets', { skip: !fixturePath, timeout: 10000 }, async (t) => {
   const fixture = launchFixture(fixturePath, { signal: t.signal });

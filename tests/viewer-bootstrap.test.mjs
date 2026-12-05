@@ -57,7 +57,7 @@ for (const rejected of [false, true]) {
         else delete globalThis[key];
       }
     });
-    const pending = connectViewer('yoodesk');
+    const pending = connectViewer('fixture-brand');
     void pending.catch(() => {});
     await cloning;
     assert.equal(interval, 5000, 'page maintenance must leave time before a clipped lease expires');
@@ -68,7 +68,7 @@ for (const rejected of [false, true]) {
     );
     await timer();
     assert.equal(keepalives.length, 1);
-    assert.equal(keepalives[0].headers['X-YooDesk-Viewer-Page'], 'page');
+    assert.equal(keepalives[0].headers['X-fixture-brand-Viewer-Page'], 'page');
     assert.equal(keepalives[0].headers['X-CSRF-Token'], 'proof');
     if (rejected) await assert.rejects(pending, (error) => error.name === 'AbortError');
     else {

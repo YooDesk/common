@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {rememberViewerDevice} from '../packages/transport/viewer-entry.js';
@@ -13,12 +14,12 @@ function page(path) {
 
 test('each top-level viewer keeps the authorized device for a fresh reload', () => {
   for (const protocol of ['desk', 'vnc', 'ssh', 'rdp']) {
-    const {context, calls, state} = page(`/yoodesk/webclient/${protocol}/?viewer=1&transport=stun&target=local-${protocol}#position`);
-    rememberViewerDevice('yoodesk', 'authorized-device', context);
+    const {context, calls, state} = page(`/${defaultProductID}/webclient/${protocol}/?viewer=1&transport=stun&target=local-${protocol}#position`);
+    rememberViewerDevice(defaultProductID, 'authorized-device', context);
     assert.equal(calls.length, 1);
     assert.equal(calls[0][0], state);
     const next = new URL(calls[0][2], context.location);
-    assert.equal(next.pathname, `/yoodesk/webclient/${protocol}/`);
+    assert.equal(next.pathname, `/${defaultProductID}/webclient/${protocol}/`);
     assert.equal(next.searchParams.get('device_id'), 'authorized-device');
     assert.equal(next.searchParams.get('transport'), 'stun');
     assert.equal(next.searchParams.get('target'), `local-${protocol}`);
@@ -27,13 +28,13 @@ test('each top-level viewer keeps the authorized device for a fresh reload', () 
 });
 
 test('child frames and unrelated pages do not rewrite navigation', () => {
-  for (const path of ['/yoodesk/webclient/', '/other/webclient/vnc/', '/yoodesk/webclient/assets/vnc/']) {
+  for (const path of [`/${defaultProductID}/webclient/`, '/other/webclient/vnc/', `/${defaultProductID}/webclient/assets/vnc/`]) {
     const {context, calls} = page(path);
-    rememberViewerDevice('yoodesk', 'authorized-device', context);
+    rememberViewerDevice(defaultProductID, 'authorized-device', context);
     assert.equal(calls.length, 0);
   }
-  const {context, calls} = page('/yoodesk/webclient/vnc/');
+  const {context, calls} = page(`/${defaultProductID}/webclient/vnc/`);
   context.parent = {};
-  rememberViewerDevice('yoodesk', 'authorized-device', context);
+  rememberViewerDevice(defaultProductID, 'authorized-device', context);
   assert.equal(calls.length, 0);
 });

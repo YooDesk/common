@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -30,7 +31,7 @@ page.on('response', async (response) => {
 });
 let target;
 async function visit(cap) {
-  await page.goto(`${cfg.public_origin}/yoodesk/webclient/${cap}/`);
+  await page.goto(`${cfg.public_origin}/${productID}/webclient/${cap}/`);
   if (await page.locator('#credential').isVisible()) {
     await page.fill(
       '#credential',
@@ -42,10 +43,10 @@ async function visit(cap) {
 }
 async function api(path, method = 'GET', body = null) {
   return page.evaluate(
-    async ({ path, method, body }) => {
-      const csrf = (await (await fetch('/yoodesk/webclient/access/v2/session/')).json()).data
+    async ({ prefix, path, method, body }) => {
+      const csrf = (await (await fetch(`${prefix}access/v2/session/`)).json()).data
         .csrf_token;
-      const r = await fetch(`/yoodesk/webclient/vnc/api/v2/${path}`, {
+      const r = await fetch(`${prefix}vnc/api/v2/${path}`, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -59,7 +60,7 @@ async function api(path, method = 'GET', body = null) {
       if (!r.ok) throw Error(v.error?.message || `HTTP ${r.status}`);
       return v.data;
     },
-    { path, method, body },
+    { prefix: `/${productID}/webclient/`, path, method, body },
   );
 }
 async function activeFrame() {

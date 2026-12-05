@@ -20,10 +20,10 @@ function fixture({automaticClose=true,open,prepare}={}){
   }
   const original=new Stream(),events={},state={stream:original,sessionId:'original',events,inputController:input,
     mediaReopenSupported:true};
-  const scope=vm.createContext({state,WebSocket:{OPEN:1,CLOSED:3,mediaAvailable:false},
+  const scope=vm.createContext({productId:'fixture-brand',state,WebSocket:{OPEN:1,CLOSED:3,mediaAvailable:false},
     AbortController,AbortSignal,performance:{now:()=>performance.now()+clockOffset},connectionWanted:true,connectionGeneration:4,mediaDisabled:false,
     mediaUpgradeAttempted:false,mediaUpgradeRetryAt:0,mediaUpgradeRetryDelay:500,
-    mediaTransportGeneration:0,mediaRecoveryController:null,window:Object.assign(new EventTarget(),{__yoodeskDesk:{}}),
+    mediaTransportGeneration:0,mediaRecoveryController:null,window:Object.assign(new EventTarget(),{'fixture-brand-desk-diagnostics':{}}),
     setTimeout(fn,ms){const id=setTimeout(fn,ms);timers.add(id);return id;},
     clearTimeout(id){timers.delete(id);clearTimeout(id);},resetDecoder(){},
     ensureGeneration(generation){if(generation!==scope.connectionGeneration)throw new DOMException('stale','AbortError');},
@@ -44,8 +44,8 @@ test('reliable first picture stays until late media is available, then upgrades 
   f.scope.WebSocket.mediaAvailable=true;f.scope.maybeUpgradeMediaStream();await tick();
   assert.equal(f.original.closes,1);assert.equal(f.calls.length,1);assert.equal(f.calls[0].reliableOnly,false);
   assert.equal(f.state.sessionId,'original');assert.equal(f.state.events,f.events);assert(!f.input.signal.aborted);
-  assert.equal(f.scope.window.__yoodeskDesk.mediaUpgrades,1);
-  assert.equal(f.scope.window.__yoodeskDesk.mediaUpgradePreservedBusiness,true);
+  assert.equal(f.scope.window['fixture-brand-desk-diagnostics'].mediaUpgrades,1);
+  assert.equal(f.scope.window['fixture-brand-desk-diagnostics'].mediaUpgradePreservedBusiness,true);
   assert.equal(f.restarts.length,0);assert.equal(f.timers.size,0);
 });
 

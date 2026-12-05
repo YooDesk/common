@@ -372,9 +372,9 @@ mod tests {
             user(&before, uid).is_none(),
             "dedicated test UID must have no preexisting ACL"
         );
-        let first = acquire(uid, &[uid], "YooDeskAclReviewA").unwrap();
+        let first = acquire(uid, &[uid], "acl-review-a").unwrap();
         assert!(first.available());
-        let second = acquire(uid, &[uid], "YooDeskAclReviewB").unwrap();
+        let second = acquire(uid, &[uid], "acl-review-b").unwrap();
         assert!(second.available());
         let mut child = Command::new("/usr/bin/python3");
         child.args([

@@ -1,9 +1,10 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { connectRTC } from '../packages/transport/rtc.js';
 
 const context = { sessionID: 'test', capability: 'desk', targetID: 'test', generation: '1',
-  origin: 'https://example.com', pathPrefix: '/yoodesk/webclient/test/' };
+  origin: 'https://example.com', pathPrefix: `/${defaultProductID}/webclient/test/` };
 
 test('distinguishes stalled signaling from unanswered ICE checks without retaining addresses', async () => {
   const original = globalThis.RTCPeerConnection;

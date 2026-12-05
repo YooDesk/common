@@ -1,4 +1,5 @@
 // 使用隔离测试连接验证新增/直接删除与WebService两次实际重启后的持久状态。
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -19,7 +20,7 @@ let cap = 'vnc';
 const file = `${root}/manual-test/connection-persistence.json`;
 async function visit(c) {
   cap = c;
-  await page.goto(`${cfg.public_origin}/yoodesk/webclient/${cap}/`);
+  await page.goto(`${cfg.public_origin}/${productID}/webclient/${cap}/`);
   if (await page.locator('#credential').isVisible()) {
     await page.fill(
       '#credential',
@@ -31,10 +32,10 @@ async function visit(c) {
 }
 async function api(path, method = 'GET', body = null) {
   return page.evaluate(
-    async ({ cap, path, method, body }) => {
-      const csrf = (await (await fetch('/yoodesk/webclient/access/v2/session/')).json()).data
+    async ({ prefix, cap, path, method, body }) => {
+      const csrf = (await (await fetch(`${prefix}access/v2/session/`)).json()).data
         .csrf_token;
-      const r = await fetch(`/yoodesk/webclient/${cap}/api/v2/${path}`, {
+      const r = await fetch(`${prefix}${cap}/api/v2/${path}`, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -48,7 +49,7 @@ async function api(path, method = 'GET', body = null) {
       if (!r.ok) throw Error(value.error.message);
       return value.data;
     },
-    { cap, path, method, body },
+    { prefix: `/${productID}/webclient/`, cap, path, method, body },
   );
 }
 try {

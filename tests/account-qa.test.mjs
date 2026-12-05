@@ -17,12 +17,12 @@ test('authority diagnostics retain only the last 64 paths/statuses without queri
 });
 
 test('form checks ignore unrelated POSTs, methods, origins and query strings', () => {
-  const action = { url: 'https://qa.example.test/yoodesk/account/register/', method: 'POST' };
+  const action = { url: 'https://qa.example.test/fixture-brand/account/register/', method: 'POST' };
   const reply = (url, method = 'POST') => ({ url: () => url, request: () => ({ method: () => method }) });
   assert.equal(accountFormResponse(reply(action.url), action), true);
   for (const value of [
     reply('https://qa.example.test/unrelated'),
-    reply('https://other.example.test/yoodesk/account/register/'),
+    reply('https://other.example.test/fixture-brand/account/register/'),
     reply(action.url + '?unexpected=1'),
     reply(action.url, 'GET'),
   ]) assert.equal(accountFormResponse(value, action), false);

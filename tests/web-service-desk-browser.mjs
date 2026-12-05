@@ -12,11 +12,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
-const url = process.env.YOODESK_WEB_SERVICE_URL;
-const accessKey = process.env.YOODESK_WEB_SERVICE_ACCESS_KEY;
-const spki = process.env.YOODESK_WEB_SERVICE_SPKI;
+const url = process.env.WEB_SERVICE_URL;
+const accessKey = process.env.WEB_SERVICE_ACCESS_KEY;
+const spki = process.env.WEB_SERVICE_SPKI;
 if (!url || !accessKey || !spki) {
-  console.error('缺少 YOODESK_WEB_SERVICE_URL / ACCESS_KEY / SPKI');
+  console.error('缺少 WEB_SERVICE_URL / ACCESS_KEY / SPKI');
   process.exit(2);
 }
 
@@ -42,7 +42,7 @@ try {
     channel: 'chromium',
     headless: true,
     ignoreDefaultArgs: ['--mute-audio'],
-    args: [`--ignore-certificate-errors-spki-list=${spki}`, ...(process.env.YOODESK_BROWSER_NETLOG ? [`--log-net-log=${process.env.YOODESK_BROWSER_NETLOG}`] : [])],
+    args: [`--ignore-certificate-errors-spki-list=${spki}`, ...(process.env.BROWSER_NETLOG ? [`--log-net-log=${process.env.BROWSER_NETLOG}`] : [])],
   });
   const context = await browser.newContext({ ignoreHTTPSErrors: false });
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
@@ -242,11 +242,11 @@ try {
   await page.mouse.up();
   // 键盘注入：先发一个控制键，再发文本。
   await page.keyboard.press('Escape');
-  await page.keyboard.type('yoodesk');
+  await page.keyboard.type('desk-test');
   await page.waitForTimeout(800);
   const inputStats = await page.evaluate(() => ({ ...window.__input }));
   result.desk = await page.evaluate(() => {
-    const o = window.__yoodeskDesk || {};
+    const o = window[document.documentElement.dataset.productId + '-desk-diagnostics'] || {};
     return {
       binaryMessages: o.binaryMessages || 0,
       videoMessages: o.videoMessages || 0,
@@ -280,7 +280,7 @@ try {
     await page.waitForTimeout(400);
   }
   await page.waitForTimeout(1200);
-  const after = await page.evaluate(() => ({ ...window.__yoodeskDesk }));
+  const after = await page.evaluate(() => ({ ...window[document.documentElement.dataset.productId + '-desk-diagnostics'] }));
   result.cursorMoved = (after.cursorPositionMessages || 0) >= 1;
   // 位置消息需要被控端系统光标真实移动；无头会话里可能拿不到，单独记录不计入失败。
   result.cursorPositionSeen = result.cursorMoved;
@@ -292,8 +292,8 @@ try {
 
   // 剪贴板往返：直接调用页面自己的端点，避免依赖浏览器剪贴板权限。
   const clip = await page.evaluate(async () => {
-    const csrf = window.__yoodeskDesk?.csrf;
-    const sessionId = window.__yoodeskDesk?.sessionId;
+    const csrf = window[document.documentElement.dataset.productId + '-desk-diagnostics']?.csrf;
+    const sessionId = window[document.documentElement.dataset.productId + '-desk-diagnostics']?.sessionId;
     if (!csrf || !sessionId) return { ok: false, reason: 'page did not expose session' };
     const base = location.pathname.replace(/\/webclient\/desk\/.*$/, '/webclient');
     const text = new TextEncoder().encode('browser-clipboard-roundtrip');
@@ -329,9 +329,9 @@ try {
     return { ok: false, reason: 'remote clipboard did not synchronize automatically' };
   });
   // 剪贴板是可选能力：后端未声明时不作为失败条件。
-  const caps = await page.evaluate(() => window.__yoodeskDesk?.capabilities || null);
+  const caps = await page.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.capabilities || null);
   result.capabilities = caps;
-  result.platform = await page.evaluate(() => window.__yoodeskDesk?.platform || null);
+  result.platform = await page.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.platform || null);
   result.clipboardSupported = !!(caps && caps.clipboard_read && caps.clipboard_write);
   result.clipboardRoundTrip = result.clipboardSupported ? clip.ok === true : true;
   if (!clip.ok) result.clipboardDebug = clip;
@@ -351,14 +351,14 @@ try {
     });
     await page.waitForFunction(
       () =>
-        (window.__yoodeskDesk?.audioDecoded || 0) >= 3 && window.__yoodeskDesk?.audioEnergy > 0.001,
+        (window[document.documentElement.dataset.productId + '-desk-diagnostics']?.audioDecoded || 0) >= 3 && window[document.documentElement.dataset.productId + '-desk-diagnostics']?.audioEnergy > 0.001,
       undefined,
       { timeout: 15_000 },
     );
     result.audioLoopback = await page.evaluate(() => ({
-      frames: window.__yoodeskDesk.audioDecoded,
-      energy: window.__yoodeskDesk.audioEnergy,
-      format: window.__yoodeskDesk.audioFormat,
+      frames: window[document.documentElement.dataset.productId + '-desk-diagnostics'].audioDecoded,
+      energy: window[document.documentElement.dataset.productId + '-desk-diagnostics'].audioEnergy,
+      format: window[document.documentElement.dataset.productId + '-desk-diagnostics'].audioFormat,
     }));
     await page.evaluate(() => {
       window.__testTone.oscillator.stop();
@@ -386,13 +386,13 @@ try {
       });
     };
     page.on('response', observeFileResponse);
-    const fixtureDirectory = await mkdtemp(join(tmpdir(), 'yoodesk-browser-upload-'));
+    const fixtureDirectory = await mkdtemp(join(tmpdir(), 'desk-browser-upload-'));
     try {
       const fixturePath = join(fixtureDirectory, filename);
       await writeFile(fixturePath, bytes);
       await page.setInputFiles('#file-upload', fixturePath);
       await page.waitForFunction(
-        (size) => window.__yoodeskDesk?.fileUploaded === size,
+        (size) => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.fileUploaded === size,
         bytes.length,
         { timeout: 30_000 },
       ).catch(async (error) => {
@@ -423,7 +423,7 @@ try {
       mimeType: 'application/octet-stream',
       buffer: Buffer.alloc(0),
     });
-    await page.waitForFunction(() => window.__yoodeskDesk?.fileUploaded === 0, undefined, {
+    await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.fileUploaded === 0, undefined, {
       timeout: 15_000,
     });
     result.emptyFile = true;
@@ -447,8 +447,8 @@ try {
     result.fileCancelled = true;
     await page.click('#files');
     result.endpointBoundaries = await page.evaluate(async (downloadName) => {
-      const sessionId = window.__yoodeskDesk.sessionId;
-      const csrf = window.__yoodeskDesk.csrf;
+      const sessionId = window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId;
+      const csrf = window[document.documentElement.dataset.productId + '-desk-diagnostics'].csrf;
       const base = location.pathname.replace(/\/webclient\/desk\/.*$/, '/webclient');
       async function call(value, token = csrf, session = sessionId, binary = false) {
         const response = await fetch(`${base}/desk/api/v2/sessions/${session}/endpoint/`, {
@@ -611,7 +611,7 @@ try {
     );
     result.privacyProbeBaseline = true;
     await page.click('#privacy');
-    await page.waitForFunction(() => window.__yoodeskDesk?.privacyEnabled === true, undefined, {
+    await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.privacyEnabled === true, undefined, {
       timeout: 10_000,
     });
     console.log('PRIVACY_ON');
@@ -627,27 +627,27 @@ try {
     );
     result.privacyCaptureExcluded = true;
     await page.click('#privacy');
-    await page.waitForFunction(() => window.__yoodeskDesk?.privacyEnabled === false);
+    await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.privacyEnabled === false);
     result.privacyToggle = true;
     // 第二次保持开启，在断开流程里验证自动恢复。
     await page.click('#privacy');
-    await page.waitForFunction(() => window.__yoodeskDesk?.privacyEnabled === true);
+    await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.privacyEnabled === true);
   }
 
   // 关闭测试捕获的真实 WS，产品自动创建新会话并恢复解码。
-  const oldSession = await page.evaluate(() => window.__yoodeskDesk.sessionId);
+  const oldSession = await page.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId);
   await page.evaluate(() => window.__deskTestStream.close());
-  await page.waitForFunction(id => window.__yoodeskDesk.sessionId && window.__yoodeskDesk.sessionId !== id && document.getElementById('status').dataset.state === 'active', oldSession, {timeout: 30_000});
+  await page.waitForFunction(id => window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId && window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId !== id && document.getElementById('status').dataset.state === 'active', oldSession, {timeout: 30_000});
   await page.waitForTimeout(1500);
   const reconnectedObs = await page.evaluate(() => ({ ...window.__obs }));
   result.reconnected = reconnectedObs.frames > 0;
-  result.decodedFrameCount = await page.evaluate(() => window.__yoodeskDesk?.decodedFrames || 0);
+  result.decodedFrameCount = await page.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames || 0);
   result.decodedFrames = result.decodedFrameCount >= 3;
   if (caps?.privacy_screen) {
     await page.click('#privacy');
-    await page.waitForFunction(() => window.__yoodeskDesk?.privacyEnabled === true);
+    await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.privacyEnabled === true);
     await page.click('#privacy');
-    await page.waitForFunction(() => window.__yoodeskDesk?.privacyEnabled === false);
+    await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.privacyEnabled === false);
     result.privacyRestored = true;
   }
 
@@ -657,28 +657,28 @@ try {
   result.stage = 'concurrent viewer initial frame';
   await mirror.goto(url, { waitUntil: 'domcontentloaded' });
   await mirror.waitForFunction(() => document.querySelectorAll('#display option').length > 0);
-  await mirror.waitForFunction(() => window.__yoodeskDesk?.decodedFrames > 0);
+  await mirror.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames > 0);
   const beforeRecovery = await page.evaluate(() => {
     window.__deskTestFailNext = true;
     window.__deskTestStream.send(JSON.stringify({ type: 'refresh_video' }));
     window.__deskTestStream.send(JSON.stringify({ type: 'refresh_video' }));
     return {
-      frames: window.__yoodeskDesk.decodedFrames,
-      errors: window.__yoodeskDesk.chunkErrors || 0,
+      frames: window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodedFrames,
+      errors: window[document.documentElement.dataset.productId + '-desk-diagnostics'].chunkErrors || 0,
     };
   });
   result.stage = 'keyframe recovery after repeated request';
   await page.waitForFunction(
     (before) =>
-      window.__yoodeskDesk.chunkErrors === before.errors + 1 &&
-      window.__yoodeskDesk.decodedFrames > before.frames,
+      window[document.documentElement.dataset.productId + '-desk-diagnostics'].chunkErrors === before.errors + 1 &&
+      window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodedFrames > before.frames,
     beforeRecovery,
     { timeout: 15_000 },
   );
   result.videoRecovered = true;
   delete result.stage;
   result.twoViewersDecoded = await mirror.evaluate(
-    () => window.__yoodeskDesk.decodedFrames > 0 && !window.__yoodeskDesk.decodeErrors,
+    () => window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodedFrames > 0 && !window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodeErrors,
   );
   await mirror.goto('about:blank');
   // 保留第一个观众，等桌面进入空闲，再反复加入第二个观众。
@@ -690,7 +690,7 @@ try {
     const previous = 0;
     const started = Date.now();
     await mirror.goto(url, {waitUntil: 'domcontentloaded'});
-    await mirror.waitForFunction((count) => window.__yoodeskDesk.decodedFrames > count, previous, {
+    await mirror.waitForFunction((count) => window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodedFrames > count, previous, {
       timeout: 10_000,
     });
     result.idleViewerJoinMs.push(Date.now() - started);
@@ -703,7 +703,7 @@ try {
   await page.click('#logout');
   await page.waitForFunction(() => document.body.classList.contains('login-required'));
   await page.waitForTimeout(1800);
-  result.logoutStopsReconnect = await page.evaluate(() => !window.__yoodeskDesk.sessionId);
+  result.logoutStopsReconnect = await page.evaluate(() => !window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId);
   result.ok = [
     'loggedIn', 'decodedFrames', 'cursorShapeSeen', 'cursorMoved', 'inputAccepted',
     'clipboardRoundTrip', 'reconnected', 'videoRecovered', 'twoViewersDecoded',
@@ -716,7 +716,7 @@ try {
     inspectedPages.map((page) =>
       page
         .evaluate(() => {
-          const d = window.__yoodeskDesk || {};
+          const d = window[document.documentElement.dataset.productId + '-desk-diagnostics'] || {};
           return {
             frames: d.decodedFrames,
             messages: d.videoMessages,

@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 // 对已安装的 Windows 服务执行真实 RDP 登录/断开，保持 Desk 浏览器检测会话切换。
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
@@ -28,11 +29,11 @@ try {
     await page.waitForFunction(() => !document.body.classList.contains('login-required'));
   };
   report.phase = 'desk_before_rdp';
-  await access(desk, config.origin + '/yoodesk/webclient/desk/');
-  await desk.waitForFunction(() => window.__yoodeskDesk?.decodedFrames > 1, null, {
+  await access(desk, config.origin + `/${productID}/webclient/desk/`);
+  await desk.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames > 1, null, {
     timeout: 35000,
   });
-  report.desk_frames_before = await desk.evaluate(() => window.__yoodeskDesk.decodedFrames);
+  report.desk_frames_before = await desk.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodedFrames);
   rdp = await browser.newPage();
   report.backend_errors = [];
   await rdp.route('**/rdp/api/v2/sessions/*/', async (route) => {
@@ -66,7 +67,7 @@ try {
       report.backend_errors.push(error);
   });
   report.phase = 'rdp_access';
-  await access(rdp, config.origin + '/yoodesk/webclient/rdp/?viewer=1&target=local-rdp');
+  await access(rdp, config.origin + `/${productID}/webclient/rdp/?viewer=1&target=local-rdp`);
   await rdp.locator('#toolbar-reveal').hover();
   await rdp.locator('#toolbar').hover();
   await rdp.locator('#connect').click();
@@ -97,24 +98,24 @@ try {
   report.phase = 'desk_during_rdp';
   await desk.waitForFunction(
     (before) =>
-      window.__yoodeskDesk?.decodedFrames > before &&
+      window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames > before &&
       document.querySelector('#status').dataset.state === 'active',
     report.desk_frames_before,
     { timeout: 40000 },
   );
   report.desk_survived_login = true;
-  const beforeDisconnect = await desk.evaluate(() => window.__yoodeskDesk.decodedFrames);
+  const beforeDisconnect = await desk.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodedFrames);
   await rdp.close();
   report.phase = 'desk_after_rdp_disconnect';
   await desk.waitForFunction(
     (before) =>
-      window.__yoodeskDesk?.decodedFrames > before &&
+      window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames > before &&
       document.querySelector('#status').dataset.state === 'active',
     beforeDisconnect,
     { timeout: 40000 },
   );
   report.desk_survived_disconnect = true;
-  report.desk_frames_after = await desk.evaluate(() => window.__yoodeskDesk.decodedFrames);
+  report.desk_frames_after = await desk.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodedFrames);
   report.phase = 'complete';
   report.passed = true;
 } catch (error) {

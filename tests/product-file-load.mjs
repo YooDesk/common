@@ -1,4 +1,5 @@
 // 隔离容量验收：100个真实产品会话，增量SHA256，不输出Cookie或grant。
+import { productID } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
@@ -11,15 +12,15 @@ const handshakes = [];
 const browserNetworkErrors = [];
 const timeline = {};
 try {
-  const origin = process.env.YOODESK_PRODUCT_ORIGIN;
-  const mode = process.env.YOODESK_PRODUCT_MODE;
+  const origin = process.env.REMOTE_ACCESS_PRODUCT_ORIGIN;
+  const mode = process.env.REMOTE_ACCESS_PRODUCT_MODE;
   const authJob = process.argv[2] ? JSON.parse(await readFile(process.argv[2], 'utf8')) : null;
   const smoke = authJob !== null && (authJob.profile ?? 'smoke') === 'smoke';
   if (authJob?.profile && !['smoke', 'capacity'].includes(authJob.profile))
     throw new Error('unknown file pressure profile');
   if (!['websocket', 'rtc', 'stun', 'turn', 'resume'].includes(mode))
     throw new Error('unknown file pressure transport mode');
-  const fixedPath = process.env.YOODESK_TEST_RESUME_FIXED_PATH || null;
+  const fixedPath = process.env.REMOTE_ACCESS_TEST_RESUME_FIXED_PATH || null;
   if (fixedPath && (mode !== 'resume' || !['websocket', 'stun', 'turn'].includes(fixedPath)))
     throw new Error('invalid fixed resume path');
   const dualEntry = authJob?.dualEntry ?? null;
@@ -53,19 +54,19 @@ try {
     platform: 'browser',
   });
   browser = await chromium.launch({
-    ...(process.env.YOODESK_QA_BROWSER
-      ? { executablePath: process.env.YOODESK_QA_BROWSER }
+    ...(process.env.REMOTE_ACCESS_QA_BROWSER
+      ? { executablePath: process.env.REMOTE_ACCESS_QA_BROWSER }
       : { channel: 'chromium' }),
     headless: true,
-    args: [`--ignore-certificate-errors-spki-list=${process.env.YOODESK_PRODUCT_SPKI}`],
+    args: [`--ignore-certificate-errors-spki-list=${process.env.REMOTE_ACCESS_PRODUCT_SPKI}`],
   });
   const context = await browser.newContext();
   await context.addInitScript(installFileLoadLifecycle);
   let bypasses = 0;
   for (const target of [
-    process.env.YOODESK_PRODUCT_FORBID_NATIVE,
-    process.env.YOODESK_PRODUCT_FORBID_BACKEND,
-    process.env.YOODESK_PRODUCT_GLOBAL_ORIGIN,
+    process.env.REMOTE_ACCESS_PRODUCT_FORBID_NATIVE,
+    process.env.REMOTE_ACCESS_PRODUCT_FORBID_BACKEND,
+    process.env.REMOTE_ACCESS_PRODUCT_GLOBAL_ORIGIN,
   ].filter((target) => target && target !== origin)) {
     await context.route(`${target}/**`, async (route) => {
       bypasses++;
@@ -107,7 +108,7 @@ try {
   if (authJob) {
     await context.addCookies([
       {
-        name: '__Host-yoodesk_account_session',
+        name: `__Host-${productID}_account_session`,
         value: authJob.token,
         url: origin,
         httpOnly: true,
@@ -115,7 +116,7 @@ try {
         sameSite: 'Strict',
       },
       {
-        name: '__Host-yoodesk_account_csrf',
+        name: `__Host-${productID}_account_csrf`,
         value: authJob.csrf,
         url: origin,
         secure: true,
@@ -125,28 +126,29 @@ try {
     // Use a real HTTPS document for paired runs. Chromium classifies a
     // fulfilled test page as public and blocks its local WebSocket access.
     const document = await page.goto(
-      `${origin}/yoodesk/${dualEntry ? 'account/' : 'test/product/'}`,
+      `${origin}/${productID}/${dualEntry ? 'account/' : 'test/product/'}`,
     );
-    if (dualEntry && (!document?.ok() || page.url() !== `${origin}/yoodesk/account/`))
+    if (dualEntry && (!document?.ok() || page.url() !== `${origin}/${productID}/account/`))
       throw new Error(`unexpected ${dualEntry} account page: ${document?.status()}`);
     await page.evaluate(await readFile(new URL('../dist/sdk.js', import.meta.url), 'utf8'));
     await page.evaluate(bundle.outputFiles[0].text);
   } else {
     phase = 'login';
-    await page.goto(`${origin}/yoodesk/account/login/`);
+    await page.goto(`${origin}/${productID}/account/login/`);
     await page.getByRole('button', { name: '使用身份提供方登录' }).click();
-    await page.waitForURL('**/yoodesk/account/');
-    await page.goto(`${origin}/yoodesk/test/product/`);
+    await page.waitForURL(`**/${productID}/account/`);
+    await page.goto(`${origin}/${productID}/test/product/`);
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
   }
   // Allow a full TURN correctness run without the old throughput gate.
   const largeStageMs =
-    mode === 'turn' && !smoke && process.env.YOODESK_TEST_TURN_CORRECTNESS === '1'
+    mode === 'turn' && !smoke && process.env.REMOTE_ACCESS_TEST_TURN_CORRECTNESS === '1'
       ? 900000
       : 600000;
-  const uploadOnly = mode === 'turn' && process.env.YOODESK_TEST_TURN_UPLOAD_ONLY === '1';
+  const uploadOnly = mode === 'turn' && process.env.REMOTE_ACCESS_TEST_TURN_UPLOAD_ONLY === '1';
   const result = await page.evaluate(
     async ({
+      productID,
       mode,
       smoke,
       authCSRF,
@@ -160,10 +162,10 @@ try {
       const concurrency = resume ? 1 : smoke ? 2 : 100;
       const fileBytes = resume ? 500 * 1024 * 1024 : smoke ? 64 * 1024 : 64 * 1024 * 1024;
       const smallPerSession = resume || !smoke ? 100 : 4;
-      const sdk = window.YooDeskTransport;
+      const sdk = window[`${productID}-transport-sdk`];
       const sha256 = window.fileSHA256;
       const hex = (bytes) => [...bytes].map((n) => n.toString(16).padStart(2, '0')).join('');
-      const sessionResponse = await fetch('/yoodesk/api/v2/browser/session/', {
+      const sessionResponse = await fetch(`/${productID}/api/v2/browser/session/`, {
         signal: AbortSignal.timeout(15000),
       });
       if (!sessionResponse.ok) throw new Error(`browser-session: ${sessionResponse.status}`);
@@ -206,7 +208,7 @@ try {
         work.signal.throwIfAborted();
         workPhase = `session-${index}`;
         await window.fileLoadPhase(workPhase);
-        const response = await fetch('/yoodesk/api/v2/sessions/', {
+        const response = await fetch(`/${productID}/api/v2/sessions/`, {
           method: 'POST',
           signal: work.signal,
           headers: {
@@ -228,7 +230,7 @@ try {
         if (mode === 'turn' || mode === 'stun' || resume) {
           data = record.data = await sdk.negotiateSession({
             origin: location.origin,
-            productID: 'yoodesk',
+            productID,
             signal: work.signal,
             session: data,
             path: mode,
@@ -286,7 +288,7 @@ try {
         record.control = control;
         const context = {
           origin: location.origin,
-          pathPrefix: '/yoodesk/webclient/http/',
+          pathPrefix: `/${productID}/webclient/http/`,
           sessionID: data.session_id,
           generation: data.negotiation_generation,
           capability: data.capability,
@@ -382,7 +384,7 @@ try {
         record.pair = pair;
         record.maintenance = sdk.maintainSessionLease({
           origin: location.origin,
-          productID: 'yoodesk',
+          productID,
           session: data,
           csrfToken: csrf,
           control,
@@ -493,7 +495,7 @@ try {
         peak = Math.max(peak, active);
         const block = blockFor(seed);
         const hash = sha256.create();
-        const path = `/yoodesk/webclient/http/file-load?size=${size}&seed=${seed}`;
+        const path = `/${productID}/webclient/http/file-load?size=${size}&seed=${seed}`;
         try {
           if (upload) {
             let remaining = size;
@@ -658,7 +660,7 @@ try {
           try {
             await sdk.releaseSession({
               origin: location.origin,
-              productID: 'yoodesk',
+              productID,
               session: record.data,
               csrfToken: csrf,
               requestID: crypto.randomUUID(),
@@ -675,6 +677,7 @@ try {
       }
     },
     {
+      productID,
       mode,
       smoke,
       authCSRF: authJob?.csrf ?? null,

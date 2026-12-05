@@ -14,7 +14,7 @@ worker 不读取服务配置或访问密钥，不建立 HTTP/WS listener。
 子必须匹配创建它的父 PID。PID 通过后父生成32字节一次性 nonce，子确认固定版本与 nonce。
 nonce 不进命令行、环境、URL、日志或持久文件。
 
-Linux使用随机 `/run/yoodesk-desktop-*/worker.sock`：普通桌面通道目录root:目标GID且0710，socket目标UID:GID且0600，
+Linux使用随机 `/run/{product_id}-desktop-*/worker.sock`：普通桌面通道目录root:目标GID且0710，socket目标UID:GID且0600，
 组成员只有目录搜索权，socket只允许目标UID/root连接，另以SO_PEERCRED验证实际子PID与预定UID。
 用户worker反向验证实际父PID且父uid=0；root helper控制通道为root-only0700/0600并双向root PID校验。
 两类通道均执行相同nonce握手；helper验证后只probe/运行DRM并等待EOF，不运行输入/桌面/音频/文件/HTTP分派。

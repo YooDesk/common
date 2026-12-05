@@ -1,4 +1,5 @@
 import { chromium } from 'playwright';
+import { productID } from './product-id.mjs';
 import { randomUUID } from 'node:crypto';
 import { fixtureMessages } from './fixture-messages.mjs';
 import { verifyPlaywrightFixtureDownload } from './fixture-download.mjs';
@@ -24,7 +25,7 @@ try {
   const auth = await context.newPage();
   page.setDefaultTimeout(9000);
   auth.setDefaultTimeout(9000);
-  const status = async () => page.evaluate(async () => (await fetch('/api/admin/saas/desktop', {headers:{'X-YooDesk-Admin-Page':'1'}})).json());
+  const status = async () => page.evaluate(async () => (await fetch('/api/admin/saas/desktop', {headers:{'x-connector-admin-page':'1'}})).json());
   phase = 'local_page';
   await page.goto(config.connector, {waitUntil:'domcontentloaded',timeout:12000});
   if (config.local_password) {
@@ -49,17 +50,17 @@ try {
     config.local_password = rotated;
   }
   phase = 'browser_login';
-  await auth.goto(config.origin+'/yoodesk/account/login/');
+  await auth.goto(config.origin+`/${productID}/account/login/`);
   await auth.getByLabel('邮箱',{exact:true}).fill(config.email);
   await auth.getByLabel('密码',{exact:true}).fill(config.password);
   await auth.getByRole('button',{name:'邮箱登录',exact:true}).click();
-  await auth.waitForURL('**/yoodesk/account/');
+  await auth.waitForURL(`**/${productID}/account/`);
   await page.locator('#account-name').click();
   phase = 'connector_consent';
   await page.locator('#authorization-link').waitFor();
   await auth.goto(await page.locator('#authorization-link').getAttribute('href'));
   await auth.locator('form button[type=submit]').click();
-  await auth.waitForURL('**/yoodesk/account/');
+  await auth.waitForURL(`**/${productID}/account/`);
   phase = 'connector_directory';
   await page.waitForFunction(() => document.querySelector('#account-name').title.includes('点击退出登录'));
   if (!(await status()).has_account) throw new Error('missing account');
@@ -84,16 +85,16 @@ try {
   await managed.getByRole('button', {name:'删除设备'}).click();
   await managed.waitFor({state:'detached'});
   phase = 'download_navigation';
-  await auth.goto(config.origin + '/yoodesk/account/');
+  await auth.goto(config.origin + `/${productID}/account/`);
   await auth.locator('a[href$="/downloads/"]').click();
-  await auth.waitForURL('**/yoodesk/downloads/');
+  await auth.waitForURL(`**/${productID}/downloads/`);
   if (await auth.locator('.download-card').count() !== 8) throw new Error('missing platform cards');
   phase = 'device_remark';
-  await auth.goto(config.origin + '/yoodesk/account/');
+  await auth.goto(config.origin + `/${productID}/account/`);
   await auth.locator('.device-actions summary').first().click();
   await auth.locator('.device-actions input[name=remark]:visible').fill('browser regression');
   await auth.locator('.device-actions button[value=remark]').click();
-  await auth.waitForURL('**/yoodesk/account/');
+  await auth.waitForURL(`**/${productID}/account/`);
   await auth.locator('.device-platform').filter({hasText:'browser regression'}).waitFor();
   if (config.local_password) {
     phase = 'guest_viewer_launch';
@@ -112,13 +113,13 @@ try {
       }
     });
     const device = (await status()).device_id;
-    const guestLaunch = (config.viewer_origin || config.origin)+'/yoodesk/webclient/vnc/?'+new URLSearchParams({
+    const guestLaunch = (config.viewer_origin || config.origin)+`/${productID}/webclient/vnc/?`+new URLSearchParams({
       gateway:'1',guest:'1',device_id:device,transport:config.viewer_transport || 'wss',
       ...(config.resource_lease_probe === '1' ? {viewer:'1'} : {}),
     });
     const viewerClaims = async (page, navigate) => {
       const [response] = await Promise.all([page.waitForResponse(response =>
-        new URL(response.url()).pathname === '/yoodesk/transport/session/' &&
+        new URL(response.url()).pathname === `/${productID}/transport/session/` &&
         response.request().method() === 'POST' && response.status() === 201), navigate()]);
       const {data} = await response.json();
       const claims = JSON.parse(Buffer.from(data.session.grant.split('.')[1], 'base64url').toString('utf8'));
@@ -126,26 +127,26 @@ try {
         throw new Error('Expected v3 Viewer grant');
       return claims;
     };
-    const initialViewer = config.viewer_origin && process.env.YOODESK_TEST_VIEWER_IDENTITY === '1'
+    const initialViewer = config.viewer_origin && process.env.CONNECTOR_TEST_VIEWER_IDENTITY === '1'
       ? await viewerClaims(guest, () => guest.goto(guestLaunch))
       : (await guest.goto(guestLaunch), null);
     if (!config.viewer_origin) await guest.locator('#gateway-launch-status').waitFor({state:'hidden'});
     const guestView=config.viewer_origin ? guest : guest.frameLocator('iframe[sandbox~="allow-scripts"]');
     phase = 'guest_password_handler_ready';
     await guestView.locator('#login-form[data-ready="1"]').waitFor();
-    if (config.resource_lease_probe === '1') await guest.evaluate(async () => {
+    if (config.resource_lease_probe === '1') await guest.evaluate(async (productID) => {
       // Install the native-resource probe only after the production shim is ready.
-      await (await import('/yoodesk/transport/viewer.js')).attachViewer('yoodesk');
+      await (await import(`/${productID}/transport/viewer.js`)).attachViewer(productID);
       const Routed = window.WebSocket;
       window.WebSocket = class extends Routed {
         constructor(url, protocols) {
           const address = new URL(url, location.href);
-          if (address.pathname.startsWith('/yoodesk/webclient/vnc/'))
+          if (address.pathname.startsWith(`/${productID}/webclient/vnc/`))
             return new window.__qaNativeWebSocket(url, protocols);
           super(url, protocols);
         }
       };
-    });
+    }, productID);
     phase = 'guest_wrong_local_password';
     await guestView.locator('#credential').fill('incorrect');
     await guestView.locator('#login-form button[type=submit]').click();
@@ -189,7 +190,7 @@ try {
     }
     phase = 'guest_vnc_wait';
     if (config.viewer_origin) {
-      const selected = await guest.evaluate(async () => (await window.__yoodeskTransportReady).state);
+      const selected = await guest.evaluate(async () => (await window[`${document.documentElement.dataset.productId}-transport-ready`]).state);
       const requested = config.viewer_transport || 'wss';
       if (selected.path !== (requested === 'wss' ? 'websocket' : requested) || selected.attempts.length !== 1)
         throw new Error('Explicit viewer transport was not honored');
@@ -200,22 +201,22 @@ try {
     if (!JSON.parse((await messages.next()).value).greeting) throw new Error('VNC handshake not observed');
     if (config.resource_lease_probe === '1') {
       phase = 'viewer_slow_resource';
-      await guest.evaluate(() => {
-        window.__qaSlowResource = window.__qaNativeFetch('/yoodesk/webclient/assets/vnc.js?qa_slow=1').then(async response => {
+      await guest.evaluate((path) => {
+        window.__qaSlowResource = window.__qaNativeFetch(path).then(async response => {
           if (!response.ok) throw new Error('slow resource status');
           await response.body?.cancel();
         });
         window.__qaSlowResource.catch(() => {});
-      });
+      }, `/${productID}/webclient/assets/vnc.js?qa_slow=1`);
       console.log(JSON.stringify({phase}));
       if (!JSON.parse((await messages.next()).value).blocked) throw new Error('resource preparation not blocked');
       phase = 'viewer_parallel_resource';
-      const fastStatus = await guest.evaluate(async () => {
-        const response = await window.__qaNativeFetch('/yoodesk/webclient/assets/vnc.js?qa_fast=1');
+      const fastStatus = await guest.evaluate(async (path) => {
+        const response = await window.__qaNativeFetch(path);
         const status = response.status;
         await response.body?.cancel();
         return status;
-      });
+      }, `/${productID}/webclient/assets/vnc.js?qa_fast=1`);
       if (fastStatus !== 200) { phase += '_status_' + fastStatus; throw new Error('parallel resource status'); }
       console.log(JSON.stringify({phase}));
       if (!JSON.parse((await messages.next()).value).released) throw new Error('independent resource was not observed');
@@ -226,10 +227,11 @@ try {
       await new Promise(resolve => setTimeout(resolve, 1500));
       phase = 'viewer_explicit_keepalive';
       await guest.evaluate(async () => {
-        const bootstrap = await (await window.__qaNativeFetch('/yoodesk/transport/session/')).json();
-        const response = await window.__qaNativeFetch('/yoodesk/transport/keepalive/', {
+        const product = document.documentElement.dataset.productId;
+        const bootstrap = await (await window.__qaNativeFetch(`/${product}/transport/session/`)).json();
+        const response = await window.__qaNativeFetch(`/${product}/transport/keepalive/`, {
           method: 'POST', credentials: 'same-origin',
-          headers: { 'X-CSRF-Token': bootstrap.data.csrf_token, 'X-YooDesk-Viewer-Page': bootstrap.data.page_id },
+          headers: { 'X-CSRF-Token': bootstrap.data.csrf_token, [`X-${product}-Viewer-Page`]: bootstrap.data.page_id },
         });
         if (response.status !== 204) throw new Error('real viewer keepalive rejected');
       });
@@ -268,7 +270,7 @@ try {
       diagnostics.observeContext(sshContext);
       const ssh = await sshContext.newPage();
       ssh.setDefaultTimeout(12000);
-      const sshNavigation = await ssh.goto((config.viewer_origin || config.origin)+'/yoodesk/webclient/ssh/?'+new URLSearchParams({
+      const sshNavigation = await ssh.goto((config.viewer_origin || config.origin)+`/${productID}/webclient/ssh/?`+new URLSearchParams({
         gateway:'1',guest:'1',device_id:device,transport:config.viewer_transport || 'wss',
       }));
       if (!config.viewer_origin) await ssh.locator('#gateway-launch-status').waitFor({state:'hidden'});
@@ -297,8 +299,8 @@ try {
         // so native browser response events cannot observe the SFTP listing.
         await sshView.locator('#breadcrumbs button[aria-current=location]').waitFor();
         phase = 'guest_sftp_transfer';
-        const name = `yoodesk-smoke-${randomUUID()}.txt`;
-        const content = Buffer.from('YooDesk SFTP integration\n');
+        const name = `${productID}-smoke-${randomUUID()}.txt`;
+        const content = Buffer.from('SFTP integration fixture\n');
         const entry = sshView.locator('#remote-files li').filter({hasText:name});
         try {
           await sshView.locator('#file-upload').setInputFiles({name,mimeType:'text/plain',buffer:content});
@@ -331,7 +333,7 @@ try {
         if (response.status() >= 400) viewerErrors.push(response.status() + ' ' + new URL(response.url()).pathname);
       });
       viewer.setDefaultTimeout(12000);
-      await viewer.goto((config.viewer_origin || config.origin)+`/yoodesk/webclient/${protocol}/?`+new URLSearchParams({
+      await viewer.goto((config.viewer_origin || config.origin)+`/${productID}/webclient/${protocol}/?`+new URLSearchParams({
         gateway:'1',guest:'1',device_id:device,transport:config.viewer_transport || 'wss',
         ...(protocol === 'rdp' ? {viewer:'1',target:'local-rdp'} : {}),
       }));
@@ -389,10 +391,10 @@ try {
         await viewerView.locator('#login-form button[type=submit]').click();
         try {
           const deskFrame = config.viewer_origin ? viewer : await viewer.locator('iframe[sandbox~="allow-scripts"]').elementHandle().then(iframe => iframe.contentFrame());
-          await deskFrame.waitForFunction(() => window.__yoodeskDesk?.decodedFrames > 0);
+          await deskFrame.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames > 0);
         } catch {
           const diagnostics = await viewerView.locator('body').evaluate(() => {
-            const desk = window.__yoodeskDesk || {};
+            const desk = window[document.documentElement.dataset.productId + '-desk-diagnostics'] || {};
             return Object.fromEntries([
               'codecConfigured', 'codecSupported', 'binaryMessages', 'videoMessages',
               'keyframes', 'decodedFrames', 'lastDecodeError', 'lastChunkError', 'firstFrameDiag',
@@ -421,7 +423,7 @@ try {
   phase = 'expired_access_logout';
   page.once('dialog', dialog => dialog.accept());
   await page.locator('#account-name').click();
-  await page.waitForFunction(async () => !(await (await fetch('/api/admin/saas/desktop',{headers:{'X-YooDesk-Admin-Page':'1'}})).json()).has_account);
+  await page.waitForFunction(async () => !(await (await fetch('/api/admin/saas/desktop',{headers:{'x-connector-admin-page':'1'}})).json()).has_account);
   phase = 'device_delete';
   auth.once('dialog', dialog => dialog.accept());
   await auth.locator('[data-device-delete] button').click();
@@ -431,11 +433,11 @@ try {
   await auth.locator('#old_password').fill(config.password);
   await auth.locator('#new_password').fill('test-8ab');
   await auth.locator('button[type=submit]').click();
-  await auth.waitForURL('**/yoodesk/account/login/');
+  await auth.waitForURL(`**/${productID}/account/login/`);
   await auth.locator('input[name=email]').fill(config.email);
   await auth.locator('input[name=password]').fill('test-8ab');
   await auth.locator('.email-panel button[type=submit]').first().click();
-  await auth.waitForURL('**/yoodesk/account/');
+  await auth.waitForURL(`**/${productID}/account/`);
   if (diagnostics.snapshot().pageErrors || diagnostics.snapshot().localErrors) throw new Error('unexpected local errors');
   console.log(JSON.stringify({phase:'complete',passed:true}));
 } catch {

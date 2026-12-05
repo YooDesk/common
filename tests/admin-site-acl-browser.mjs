@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { fixtureMessages } from './fixture-messages.mjs';
 const messages = fixtureMessages(process.stdin);
@@ -34,7 +35,7 @@ try {
   let pageErrors = 0;
   page.on('pageerror', () => pageErrors++);
   phase = 'summary';
-  await page.goto(config.origin + '/yoodesk/admin/sites/');
+  await page.goto(config.origin + `/${productID}/admin/sites/`);
   const card = page.getByRole('region', { name: '站点 browser-acl-max', exact: true });
   if (!(await card.innerText()).includes('用户 1024') || (await card.locator('textarea').count()))
     throw new Error('summary expanded ACL');
@@ -62,7 +63,7 @@ try {
   if ((await page.getByRole('listitem').allTextContents()).length !== 100)
     throw new Error('backward page');
   const stale = await context.newPage();
-  await stale.goto(config.origin + '/yoodesk/admin/sites/?site_id=browser-acl-max');
+  await stale.goto(config.origin + `/${productID}/admin/sites/?site_id=browser-acl-max`);
   phase = 'bounded_delta';
   await page.getByLabel('移除 ID', { exact: true }).fill(removed.join('\n'));
   const [saved] = await Promise.all([

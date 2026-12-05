@@ -4,8 +4,9 @@ import { EventEmitter } from 'node:events';
 import { installLoadHistogram, pageErrorCounter, phaseReporter } from './load-harness.mjs';
 
 test('latency distribution uses fixed storage and explicit conservative buckets', () => {
-  installLoadHistogram();
-  const histogram = globalThis.__yoodeskLoadHistogram();
+  const productID = 'fixture-brand';
+  installLoadHistogram(productID);
+  const histogram = globalThis[`${productID}-load-histogram`]();
   assert.equal(histogram.percentile(0.5), undefined);
   for (let i = 0; i < 100000; i++) histogram.record(i % 1000);
   const summary = histogram.summary();
@@ -18,7 +19,7 @@ test('latency distribution uses fixed storage and explicit conservative buckets'
   assert.equal(histogram.summary().overflowSamples, 1);
   assert.equal(histogram.percentile(1), 1e12);
   for (const value of [NaN, Infinity, -1]) assert.throws(() => histogram.record(value));
-  delete globalThis.__yoodeskLoadHistogram;
+  delete globalThis[`${productID}-load-histogram`];
 });
 
 test('page-error reporting counts failures without retaining raw page text', () => {

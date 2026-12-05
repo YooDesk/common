@@ -25,7 +25,7 @@ class FakePeer extends EventTarget {
 }
 
 function fixture(extra = {}) {
-  const scope = {RTCPeerConnection: FakePeer, Event, console: {log() {}}, ...extra};
+  const scope = {document: {documentElement: {dataset: {productId: 'fixture-brand'}}}, RTCPeerConnection: FakePeer, Event, console: {log() {}}, ...extra};
   runInNewContext(`(${installDeskMetrics.toString()})()`, scope);
   return scope;
 }
@@ -108,9 +108,9 @@ test('first-frame startup is separate and decoded timestamps exclude sampling ji
   class FakeDecoder {
     constructor(options) { this.output = options.output; }
   }
-  const scope = fixture({VideoDecoder: FakeDecoder, performance: {now: () => now}, __yoodeskDesk: {decodedFrames: 0}});
+  const scope = fixture({VideoDecoder: FakeDecoder, performance: {now: () => now}, 'fixture-brand-desk-diagnostics': {decodedFrames: 0}});
   const tracker = scope.qaDeskMetrics.startFrames(0, 0);
-  const decoder = new scope.VideoDecoder({output() { scope.__yoodeskDesk.decodedFrames++; }});
+  const decoder = new scope.VideoDecoder({output() { scope['fixture-brand-desk-diagnostics'].decodedFrames++; }});
   now = 1009;
   decoder.output({});
   const first = tracker.sample(1055, 1);

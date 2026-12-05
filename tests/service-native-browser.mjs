@@ -1,4 +1,5 @@
 // 在隔离服务所在VM运行：真实剪贴板/文件/隐私及主机音源，不注入桌面或音频包。
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -31,7 +32,7 @@ const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 async function request(suffix, body, expected = 200) {
   return page.evaluate(
     async ({ suffix, body, expected }) => {
-      const d = window.__yoodeskDesk;
+      const d = window[document.documentElement.dataset.productId + '-desk-diagnostics'];
       const product = document.documentElement.dataset.productId;
       const response = await fetch(
         `/${product}/webclient/desk/api/v2/sessions/${d.sessionId}/${suffix}/`,
@@ -64,7 +65,7 @@ try {
     (await readFile(resolve(fixture, config.access_key_file), 'utf8')).trim(),
   );
   await page.click('#login-form button');
-  await page.waitForFunction(() => window.__yoodeskDesk?.decodedFrames >= 3, null, {
+  await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames >= 3, null, {
     timeout: 45000,
   });
   const text = `isolated-native-${id}`;
@@ -200,7 +201,7 @@ try {
   const wave = resolve(local, 'source.wav');
   await writeFile(wave, Buffer.concat([header, samples]));
   if (process.platform === 'win32') {
-    task = `YooDeskNativeAudio-${id}`;
+    task = `${productID}-native-audio-${id}`;
     const script = resolve(local, 'audio.ps1');
     await writeFile(
       script,
@@ -227,14 +228,14 @@ try {
   }
   await page.locator('#audio').click({ force: true });
   await page.waitForFunction(
-    () => window.__yoodeskDesk?.audioDecoded >= 20 && window.__yoodeskDesk?.audioEnergy > 0.001,
+    () => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.audioDecoded >= 20 && window[document.documentElement.dataset.productId + '-desk-diagnostics']?.audioEnergy > 0.001,
     null,
     { timeout: 20000 },
   );
   report.audio = await page.evaluate(() => ({
-    frames: window.__yoodeskDesk.audioDecoded,
-    energy: window.__yoodeskDesk.audioEnergy,
-    format: window.__yoodeskDesk.audioFormat,
+    frames: window[document.documentElement.dataset.productId + '-desk-diagnostics'].audioDecoded,
+    energy: window[document.documentElement.dataset.productId + '-desk-diagnostics'].audioEnergy,
+    format: window[document.documentElement.dataset.productId + '-desk-diagnostics'].audioFormat,
   }));
   if (typeof report.playerError === 'function') report.playerError = report.playerError();
   report.ok = true;
@@ -245,10 +246,10 @@ try {
       state: document.querySelector('#status')?.dataset.state,
       status: document.querySelector('#status')?.textContent,
       message: document.querySelector('#message')?.textContent,
-      diagnostic: window.__yoodeskDesk && {
-        frames: window.__yoodeskDesk.decodedFrames,
-        received: window.__yoodeskDesk.receivedFrames,
-        session: window.__yoodeskDesk.sessionId,
+      diagnostic: window[document.documentElement.dataset.productId + '-desk-diagnostics'] && {
+        frames: window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodedFrames,
+        received: window[document.documentElement.dataset.productId + '-desk-diagnostics'].receivedFrames,
+        session: window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId,
       },
     }))
     .catch(() => null);
@@ -265,7 +266,7 @@ try {
   if (page) {
     await page
       .evaluate(async () => {
-        const d = window.__yoodeskDesk;
+        const d = window[document.documentElement.dataset.productId + '-desk-diagnostics'];
         if (!d?.sessionId) return;
         const base = `/${document.documentElement.dataset.productId}/webclient/desk/api/v2/sessions/${d.sessionId}/`;
         const headers = { 'X-CSRF-Token': d.csrf, 'X-Request-ID': crypto.randomUUID() };

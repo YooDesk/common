@@ -43,7 +43,7 @@ export function installRecording(button) {
   button.after(settingsButton);
   const audioAvailable = () => {
     const detail = { available: false };
-    document.dispatchEvent(new CustomEvent('yoodesk-audio-capability', { detail }));
+    document.dispatchEvent(new CustomEvent(`${document.documentElement.dataset.productId}-audio-capability`, { detail }));
     return detail.available;
   };
   settingsButton.onclick = () => {
@@ -124,13 +124,13 @@ export function installRecording(button) {
       if (!mime) throw new Error('当前浏览器不支持所选MP4音视频编码组合');
       if (wantsAudio) {
         const detail = {};
-        document.dispatchEvent(new CustomEvent('yoodesk-recording-audio', { detail }));
+        document.dispatchEvent(new CustomEvent(`${document.documentElement.dataset.productId}-recording-audio`, { detail }));
         capturedAudio = detail.audio;
         if (!capturedAudio) throw new Error('远端声音尚未就绪');
       }
       const picking = showSaveFilePicker({
         suggestedName: `${button.dataset.recordName}-${new Date().toISOString().replace(/[:.]/g, '-')}.mp4`,
-        id: 'yoodesk-recording',
+        id: `${document.documentElement.dataset.productId}-recording`,
         excludeAcceptAllOption: true,
         types: [{ description: 'MP4 视频', accept: { 'video/mp4': ['.mp4'] } }],
       });
@@ -310,7 +310,7 @@ export function installRecording(button) {
     attributes: true,
     attributeFilter: ['class'],
   });
-  document.addEventListener('yoodesk-stop-recording', (event) => event.detail.push(stop()));
+  document.addEventListener(`${document.documentElement.dataset.productId}-stop-recording`, (event) => event.detail.push(stop()));
   window.addEventListener('beforeunload', (event) => {
     if (session || choosing) {
       event.preventDefault();

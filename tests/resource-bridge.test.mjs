@@ -1,17 +1,34 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-import {resourceURL, relayDecoder, installResourceBridge} from '../packages/transport/resource-bridge.js';
+import {resourceURL, relayDecoder, installResourceBridge, prepareResourceBridge} from '../packages/transport/resource-bridge.js';
 
 const origin = 'https://gateway.example';
-const prefix = '/yoodesk/webclient/';
+const prefix = `/${defaultProductID}/webclient/`;
+
+test('worker registration is reused only within the same product scope', async () => {
+  const registrations = [];
+  const serviceWorker = {register: async (url, options) => { registrations.push([url, options.scope]); return {}; }};
+  const context = {navigator: {serviceWorker}};
+  context.parent = context;
+  const first = prepareResourceBridge('first-brand', context);
+  assert.equal(prepareResourceBridge('first-brand', context), first);
+  const second = prepareResourceBridge('second-brand', context);
+  assert.notEqual(first, second);
+  await Promise.all([first, second]);
+  assert.deepEqual(registrations, [
+    ['/first-brand/webclient/transport-worker.js', '/first-brand/webclient/'],
+    ['/second-brand/webclient/transport-worker.js', '/second-brand/webclient/'],
+  ]);
+});
 
 test('resource forwarding excludes business APIs, foreign origins and owner routing metadata', () => {
   const url = resourceURL(`${origin}${prefix}rdp/?viewer=1&target=local&asset_owner=metadata`, origin, prefix);
   assert.equal(url.searchParams.get('target'), 'local');
   assert.equal(url.searchParams.has('asset_owner'), false);
-  for (const value of ['https://other.example/yoodesk/webclient/assets/app.css',
+  for (const value of [`https://other.example/${defaultProductID}/webclient/assets/app.css`,
     `${prefix}rdp/api/v2/sessions/`, `${prefix}rdp/`, `${prefix}assets/../ssh/api/v2/sessions/`])
     assert.throws(() => resourceURL(value, origin, prefix));
 });

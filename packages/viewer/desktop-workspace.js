@@ -70,7 +70,7 @@ async function closeTabs(items) {
     tab.closing = true;
     const saves = [];
     tab.frame.contentDocument?.dispatchEvent(
-      new CustomEvent('yoodesk-stop-recording', { detail: saves }),
+      new CustomEvent(`${product}-stop-recording`, { detail: saves }),
     );
     await Promise.all(saves);
     const selectedClosing = active === tab;
@@ -154,7 +154,8 @@ function create(target) {
   url.searchParams.set('viewer', '1');
   if (new URLSearchParams(location.search).get('gateway') === '1') url.searchParams.set('gateway', '1');
   url.searchParams.set('target', target.target_id);
-  if (window.__yoodeskResourceOwner) url.searchParams.set('asset_owner', window.__yoodeskResourceOwner);
+  const resourceOwner = window[`${product}-resource-owner`];
+  if (resourceOwner) url.searchParams.set('asset_owner', resourceOwner);
   tab.frame.src = url.href;
   tab.frame.onload = () => {
     if (!tabs.has(tab.id)) return;
@@ -171,11 +172,11 @@ window.addEventListener('message', (event) => {
   if (event.origin !== location.origin) return;
   const tab = [...tabs.values()].find((item) => item.frame.contentWindow === event.source);
   if (!tab) return;
-  if (event.data?.type === 'yoodesk.viewer-access-expired') {
+  if (event.data?.type === `${product}.viewer-access-expired`) {
     document.dispatchEvent(new Event('access-expired'));
     return;
   }
-  if (event.data?.type !== 'yoodesk.viewer-state') return;
+  if (event.data?.type !== `${product}.viewer-state`) return;
   tab.status = String(event.data.status || '').slice(0, 160);
   tab.state = ['active', 'failed', 'connecting'].includes(event.data.state) ? event.data.state : '';
   tab.message = String(event.data.message || '').slice(0, 500);

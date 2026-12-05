@@ -1,13 +1,14 @@
 // 用既有 native 浏览器套件的终端回显和真实 VNC 像素检查验证 Mac WebService。
+import { productID } from './product-id.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { installSessionCapture, verifyDirectFile } from '../../scripts/split_lab/direct_file_probe.mjs';
 
-const admin = process.env.YOODESK_LAB_ADMIN ?? 'http://127.0.0.1:19446';
+const admin = process.env.MACOS_TEST_ADMIN ?? 'http://127.0.0.1:19446';
 const get = async (path) => {
   const r = await fetch(new URL('/api/admin/' + path, admin), {
-    headers: { 'X-YooDesk-Admin-Page': '1' },
+    headers: { 'x-connector-admin-page': '1' },
   });
   if (!r.ok) throw new Error('Connector admin unavailable');
   return r.json();
@@ -15,17 +16,18 @@ const get = async (path) => {
 const [settings, summary, account] = await Promise.all(
   ['local-settings', 'summary', 'saas/desktop'].map(get),
 );
-const sshPassword = Buffer.from(process.env.YOODESK_LAB_SSH_SECRET_B64 ?? '', 'base64').toString('utf8');
-const pin = process.env.YOODESK_LAB_SPKI;
-const sshFingerprint = process.env.YOODESK_LAB_SSH_FINGERPRINT;
+const sshPassword = Buffer.from(process.env.MACOS_TEST_SSH_SECRET_B64 ?? '', 'base64').toString('utf8');
+const pin = process.env.MACOS_TEST_SPKI;
+const sshFingerprint = process.env.MACOS_TEST_SSH_FINGERPRINT;
 const browser = await chromium.launch({
   channel: 'chromium', headless: true,
   args: pin ? ['--ignore-certificate-errors-spki-list=' + pin] : [],
 });
-const protocols = process.env.YOODESK_LAB_PROTOCOL ? [process.env.YOODESK_LAB_PROTOCOL] : ['ssh', 'vnc'];
+const protocols = process.env.MACOS_TEST_PROTOCOL ? [process.env.MACOS_TEST_PROTOCOL] : ['ssh', 'vnc'];
 const paths = process.argv.length > 2 ? process.argv.slice(2) : ['lan_direct', 'stun', 'turn', 'websocket'];
-const label = 'YooDesk Mac acceptance SSH';
-const extras = process.env.YOODESK_LAB_NATIVE_EXTRAS === '1';
+const label = `${productID} Mac acceptance SSH`;
+const extras = process.env.MACOS_TEST_NATIVE_EXTRAS === '1';
+const fixtureRoot = process.env.MACOS_TEST_FIXTURE_ROOT;
 let failed = 0;
 
 async function ssh(page, path) {
@@ -41,7 +43,8 @@ async function ssh(page, path) {
       await page.fill('#connection-host', '127.0.0.1');
       await page.fill('#connection-username', 'coder');
       await page.fill('#connection-fingerprint', sshFingerprint);
-      await page.fill('#connection-root', '/Users/coder/YooDesk-macos-lab/artifacts');
+      if (!fixtureRoot?.startsWith('/') || fixtureRoot === '/') throw new Error('Set MACOS_TEST_FIXTURE_ROOT to an absolute fixture directory');
+      await page.fill('#connection-root', fixtureRoot);
       await page.click('#connection-save');
       await target.waitFor();
     }
@@ -55,9 +58,9 @@ async function ssh(page, path) {
   await page.click('#challenge-submit');
   await page.waitForFunction(() => document.querySelector('#status')?.dataset.state === 'active', null, { timeout: 15000 });
   await page.locator('.terminal-pane:not([hidden]) .xterm-helper-textarea').focus();
-  await page.keyboard.type("printf '\\131\\117\\117\\104\\105\\123\\113_MAC_SSH_OK\\n'");
+  await page.keyboard.type("printf '\\115\\101\\103\\117\\123_SSH_OK\\n'");
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => document.querySelector('#terminals')?.textContent.includes('YOODESK_MAC_SSH_OK'), null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector('#terminals')?.textContent.includes('MACOS_SSH_OK'), null, { timeout: 10000 });
   const sftp = extras && (path === 'lan_direct' || path === 'stun')
     ? await verifyDirectFile(page, 16, '', path)
     : undefined;
@@ -83,7 +86,7 @@ async function vnc(page) {
   const evidence = await result.jsonValue();
   if (extras) {
     const id = crypto.randomUUID().replaceAll('-', '');
-    const witness = '/tmp/yoodesk-vnc-' + id;
+    const witness = `/tmp/${productID}-vnc-` + id;
     const canvas = page.locator('#stage canvas');
     const box = await canvas.boundingBox();
     await page.mouse.click(box.x + 100 * box.width / 1024, box.y + 95 * box.height / 768);
@@ -170,7 +173,7 @@ try {
         await page.waitForFunction(() => document.getElementById('login')?.classList.contains('hidden') ||
           !document.body.classList.contains('login-required'), null, { timeout: 20000 });
         const evidence = protocol === 'ssh' ? await ssh(page, path) : await vnc(page);
-        const state = await page.evaluate(async () => (await window.__yoodeskTransportReady)?.state ?? null);
+        const state = await page.evaluate(async () => (await window[`${document.documentElement.dataset.productId}-transport-ready`])?.state ?? null);
         assert.equal(state?.path ?? 'lan_direct', path);
         if (path === 'stun') assert(state.pair?.local && state.pair?.remote && ![state.pair.local, state.pair.remote].includes('relay'));
         if (path === 'turn') assert.deepEqual([state.pair?.local, state.pair?.remote], ['relay', 'relay']);

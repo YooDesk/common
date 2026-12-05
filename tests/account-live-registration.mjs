@@ -1,14 +1,17 @@
 // 用户指定真实邮箱注册；密码/验证码仅来自仓库外受保护文件，报告不写秘密。
+import { productDirectoryName } from './product-id.mjs';
+import { productID } from './product-id.mjs';
+import { liveOrigin } from './live-origin.mjs';
 import { chromium } from 'playwright';
 import { readFile, writeFile, unlink, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-const directory = join(process.env.LOCALAPPDATA, 'YooDesk', 'credentials');
+const directory = join(process.env.LOCALAPPDATA, productDirectoryName, 'credentials');
 const codeFile = join(directory, 'account-verification.json');
 const credentials = JSON.parse(await readFile(join(directory, 'account-test.json'), 'utf8'));
 const output = resolve('../artifacts/account-live-registration');
-const globalBase = 'https://yoodesk.leagsoft.com/yoodesk/';
-const edgeBase = 'https://107-148-253-45.sslip.io/yoodesk/';
+const globalBase = `${liveOrigin(process.env.GLOBAL_ORIGIN, 'GLOBAL_ORIGIN')}/${productID}/`;
+const edgeBase = `${liveOrigin(process.env.EDGE_ORIGIN, 'EDGE_ORIGIN')}/${productID}/`;
 const report = { passed: false, checks: [] };
 let phase = 'start';
 let browser;

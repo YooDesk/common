@@ -1,6 +1,6 @@
 // Intercept the real Chromium response, keeping normal browser TLS/cookie rules.
 // No API replay: the first ACK reaches the authority exactly once.
-export async function interceptCommittedAccountAck(context, page, origin) {
+export async function interceptCommittedAccountAck(context, page, origin, productId) {
   const session = await context.newCDPSession(page);
   let resolveCommit, rejectCommit;
   const committed = new Promise((resolve, reject) => {
@@ -10,7 +10,7 @@ export async function interceptCommittedAccountAck(context, page, origin) {
   committed.catch(() => {});
   let first = true;
   let cookies;
-  const name = /^__Host-yoodesk_account_/;
+  const name = new RegExp(`^__Host-${productId}_account_`);
   const paused = async (event) => {
     try {
       if (event.responseStatusCode === undefined && event.responseErrorReason === undefined) {
@@ -37,7 +37,7 @@ export async function interceptCommittedAccountAck(context, page, origin) {
   };
   session.on('Fetch.requestPaused', paused);
   await session.send('Fetch.enable', { patterns: [{
-    urlPattern: origin + '/yoodesk/api/v2/browser/refresh/ack/',
+    urlPattern: `${origin}/${productId}/api/v2/browser/refresh/ack/`,
     requestStage: 'Request',
   }] });
   return {

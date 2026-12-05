@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -29,7 +30,7 @@ page.on('response', async (response) => {
 async function visit(c) {
   cap = c;
   await page.goto(
-    `${cfg.public_origin}/yoodesk/webclient/${cap}/${cap === 'ssh' ? '' : '?viewer=1'}`,
+    `${cfg.public_origin}/${productID}/webclient/${cap}/${cap === 'ssh' ? '' : '?viewer=1'}`,
   );
   if (await page.locator('#credential').isVisible()) {
     await page.fill(
@@ -41,7 +42,7 @@ async function visit(c) {
   await page.waitForFunction(() => !document.body.classList.contains('login-required'));
   csrf = await page.evaluate(
     async () =>
-      (await (await fetch('/yoodesk/webclient/access/v2/session/')).json()).data.csrf_token,
+      (await (await fetch(`/${document.documentElement.dataset.productId}/webclient/access/v2/session/`)).json()).data.csrf_token,
   );
   assert.equal(await page.locator('#reconnect').count(), 0);
 }
@@ -50,7 +51,7 @@ async function drop() {
   assert.ok(id);
   await page.evaluate(
     async ({ cap, id, csrf }) => {
-      const r = await fetch(`/yoodesk/webclient/${cap}/api/v2/sessions/${id}/`, {
+      const r = await fetch(`/${document.documentElement.dataset.productId}/webclient/${cap}/api/v2/sessions/${id}/`, {
         method: 'DELETE',
         headers: { 'X-CSRF-Token': csrf, 'X-Request-ID': crypto.randomUUID() },
       });

@@ -1,4 +1,5 @@
 // 真正的 Chromium SDK→Connector 驱动；仅输出验证结果，不输出测试身份/SDP。
+import { productID } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { scopeFixtureCredentials, installLoadHistogram, pageErrorCounter, phaseReporter } from './load-harness.mjs';
 let browser;
@@ -7,19 +8,20 @@ const phases = phaseReporter((line) => console.error(line));
 let errorCount = () => 0;
 try {
   browser = await chromium.launch({
-    ...(process.env.YOODESK_QA_BROWSER ? { executablePath: process.env.YOODESK_QA_BROWSER } : { channel: 'chromium' }),
+    ...(process.env.REMOTE_ACCESS_QA_BROWSER ? { executablePath: process.env.REMOTE_ACCESS_QA_BROWSER } : { channel: 'chromium' }),
     headless: true,
-    args: [`--ignore-certificate-errors-spki-list=${process.env.YOODESK_TEST_SPKI}`],
+    args: [`--ignore-certificate-errors-spki-list=${process.env.REMOTE_ACCESS_TEST_SPKI}`],
   });
   const context = await browser.newContext();
-  await context.addInitScript(installLoadHistogram);
+  await context.addInitScript(installLoadHistogram, productID);
   const page = await context.newPage();
-  disposeCredentials = await scopeFixtureCredentials(page, process.env.YOODESK_TEST_PAGE_URL, process.env.YOODESK_TEST_TOKEN);
+  disposeCredentials = await scopeFixtureCredentials(page, process.env.REMOTE_ACCESS_TEST_PAGE_URL, process.env.REMOTE_ACCESS_TEST_TOKEN);
   await page.exposeFunction('testPhase', (value) => phases.report(value));
   errorCount = pageErrorCounter(page);
-  await page.goto(process.env.YOODESK_TEST_PAGE_URL);
-  const result = await page.evaluate(async () => {
-    const options = await (await fetch('/yoodesk/test/bootstrap/')).json();
+  await page.goto(process.env.REMOTE_ACCESS_TEST_PAGE_URL);
+  const result = await page.evaluate(async (productID) => {
+    const sdk = globalThis[`${productID}-transport-sdk`];
+    const options = await (await fetch(`/${productID}/test/bootstrap/`)).json();
     const signalProtocols = (token) => {
       if (typeof token !== 'string' || !/^[A-Za-z0-9._~-]{1,4096}$/.test(token)) throw new Error('fixture signaling credential required');
       // Native browser WebSockets cannot set an Authorization header. Offer
@@ -32,7 +34,7 @@ try {
       options.automatic || (options.transport === 'websocket' && !options.controlV2)
         ? null
         : new WebSocket(
-            location.origin.replace('https:', 'wss:') + '/yoodesk/test/signal/',
+            location.origin.replace('https:', 'wss:') + `/${productID}/test/signal/`,
             signalProtocols(options.deviceAccessToken),
           );
     let resolveReady;
@@ -72,19 +74,19 @@ try {
             );
           return JSON.stringify(message);
         };
-        link = await YooDeskTransport.connectPreferredControl({
+        link = await sdk.connectPreferredControl({
           context: options.context,
           policy: { allowTURN: true, allowWSS: true },
           timeoutMs: 7000,
           async prepare(path) {
-            const response = await fetch('/yoodesk/test/prepare/?path=' + path);
+            const response = await fetch(`/${productID}/test/prepare/?path=` + path);
             if (!response.ok) throw new Error('transport preparation denied');
             return response.json();
           },
           async openSignal(approved) {
             const native = new WebSocket(
               location.origin.replace('https:', 'wss:') +
-                '/yoodesk/test/signal/?generation=' +
+                `/${productID}/test/signal/?generation=` +
                 approved.context.generation,
               signalProtocols(approved.deviceBind?.token),
             );
@@ -120,7 +122,7 @@ try {
               once: true,
             });
           });
-          signalControl = new YooDeskTransport.SignalControl(ws, {
+          signalControl = new sdk.SignalControl(ws, {
             connectionGeneration: options.connectionGeneration,
             sessionID: options.context.sessionID,
             negotiationGeneration: options.context.generation,
@@ -150,15 +152,15 @@ try {
         await window.testPhase('signal-ready');
         if (options.controlV2 && options.transport === 'websocket') {
           await signalControl.requestRelay();
-          link = await YooDeskTransport.connectRelay({
-            url: '/yoodesk/sessions/test-session/relay/',
+          link = await sdk.connectRelay({
+            url: `/${productID}/sessions/test-session/relay/`,
             context: options.context,
             grant: options.grant,
             deviceBind: { type: 'device.bind', token: options.deviceAccessToken },
             timeoutMs: 20000,
           });
         } else {
-          link = await YooDeskTransport.connectRTC({
+          link = await sdk.connectRTC({
             configuration: options.configuration,
             context: options.context,
             grant: options.grant,
@@ -188,8 +190,8 @@ try {
           });
         }
       } else {
-        link = await YooDeskTransport.connectRelay({
-          url: '/yoodesk/sessions/test-session/relay/',
+        link = await sdk.connectRelay({
+          url: `/${productID}/sessions/test-session/relay/`,
           context: options.context,
           grant: options.grant,
           deviceBind: { type: 'device.bind', token: options.deviceAccessToken },
@@ -209,7 +211,7 @@ try {
       ws?.close();
       throw new Error('invalid grant was accepted');
     }
-    const removeShim = YooDeskTransport.installShim(link);
+    const removeShim = sdk.installShim(link);
     try {
       await window.testPhase('bound');
       const hash = async (bytes) =>
@@ -228,7 +230,7 @@ try {
           return elapsed;
         };
         const uploadMS = await measured(async () => {
-          const response = await fetch('/yoodesk/webclient/http/upload', {
+          const response = await fetch(`/${productID}/webclient/http/upload`, {
             method: 'POST',
             body: payload,
             signal: AbortSignal.timeout(8000),
@@ -239,7 +241,7 @@ try {
         const downloadMS = await measured(async () => {
           await Promise.all(
             [0, 1].map(async () => {
-              const response = await fetch(`/yoodesk/webclient/http/download?size=${size}`, {
+              const response = await fetch(`/${productID}/webclient/http/download?size=${size}`, {
                 signal: AbortSignal.timeout(8000),
               });
               if (!response.ok || (await hash(await response.arrayBuffer())) !== expectedHash)
@@ -248,7 +250,7 @@ try {
           );
         });
         const socket = new WebSocket(
-          location.origin.replace('https:', 'wss:') + '/yoodesk/webclient/http/ws',
+          location.origin.replace('https:', 'wss:') + `/${productID}/webclient/http/ws`,
           ['test.echo.v1'],
         );
         socket.binaryType = 'arraybuffer';
@@ -282,7 +284,7 @@ try {
         }
       }
       let boundaryReport;
-      const boundaryStatus = async () => (await fetch('/yoodesk/test/boundary-status/')).json();
+      const boundaryStatus = async () => (await fetch(`/${productID}/test/boundary-status/`)).json();
       const waitBoundary = async (predicate) => {
         const deadline = performance.now() + 5000;
         while (performance.now() < deadline) {
@@ -293,7 +295,7 @@ try {
         throw new Error('backend resources did not close after cancellation');
       };
       if (options.expiry) {
-        const held = await fetch('/yoodesk/webclient/http/hold');
+        const held = await fetch(`/${productID}/webclient/http/hold`);
         const pendingRead = held.body
           .getReader()
           .read()
@@ -302,7 +304,7 @@ try {
             () => true,
           );
         const socket = new WebSocket(
-          location.origin.replace('https:', 'wss:') + '/yoodesk/webclient/http/ws',
+          location.origin.replace('https:', 'wss:') + `/${productID}/webclient/http/ws`,
           ['test.echo.v1'],
         );
         const closed = new Promise((resolve) =>
@@ -332,7 +334,7 @@ try {
         const released = await waitBoundary((s) => s.active === 0 && s.holdActive === 0);
         let denied = false;
         try {
-          const response = await fetch('/yoodesk/webclient/http/download?size=4096', {
+          const response = await fetch(`/${productID}/webclient/http/download?size=4096`, {
             signal: AbortSignal.timeout(2000),
           });
           await response.arrayBuffer();
@@ -353,7 +355,7 @@ try {
       }
       if (options.boundaries) {
         const abort = new AbortController();
-        const held = await fetch('/yoodesk/webclient/http/hold', { signal: abort.signal });
+        const held = await fetch(`/${productID}/webclient/http/hold`, { signal: abort.signal });
         await waitBoundary((s) => s.holdActive === 1);
         abort.abort();
         let aborted = false;
@@ -365,10 +367,10 @@ try {
         }
         if (!aborted) throw new Error('aborted response remained readable');
         await waitBoundary((s) => s.holdCanceled === 1 && s.holdActive === 0);
-        const canceled = await fetch('/yoodesk/webclient/http/hold');
+        const canceled = await fetch(`/${productID}/webclient/http/hold`);
         await canceled.body.cancel();
         await waitBoundary((s) => s.holdCanceled === 2 && s.holdActive === 0);
-        const slow = await fetch('/yoodesk/webclient/http/slow');
+        const slow = await fetch(`/${productID}/webclient/http/slow`);
         const reader = slow.body.getReader();
         await new Promise((resolve) => setTimeout(resolve, 300));
         const stalled = await boundaryStatus();
@@ -378,7 +380,7 @@ try {
           stalled.slowBytes >= 4 * 1024 * 1024
         )
           throw new Error('unread response did not apply bounded backpressure');
-        const independent = await fetch('/yoodesk/webclient/http/download?size=4096', {
+        const independent = await fetch(`/${productID}/webclient/http/download?size=4096`, {
           signal: AbortSignal.timeout(3000),
         });
         if ((await independent.arrayBuffer()).byteLength !== 4096)
@@ -405,14 +407,14 @@ try {
         const payload = new Uint8Array(8192).fill(97);
         const rateProbe = [];
         let started = performance.now();
-        const upload = await fetch('/yoodesk/webclient/http/upload', { method: 'POST', body: payload });
+        const upload = await fetch(`/${productID}/webclient/http/upload`, { method: 'POST', body: payload });
         if (upload.status !== 200 || await upload.text() !== await hash(payload)) throw new Error('rate upload integrity');
         rateProbe.push(performance.now() - started);
         started = performance.now();
-        const download = await fetch('/yoodesk/webclient/http/download?size=8192');
+        const download = await fetch(`/${productID}/webclient/http/download?size=8192`);
         if (download.status !== 200 || await hash(await download.arrayBuffer()) !== await hash(payload)) throw new Error('rate download integrity');
         rateProbe.push(performance.now() - started);
-        const socket = new WebSocket(location.origin.replace('https:', 'wss:') + '/yoodesk/webclient/http/ws', ['test.echo.v1']);
+        const socket = new WebSocket(location.origin.replace('https:', 'wss:') + `/${productID}/webclient/http/ws`, ['test.echo.v1']);
         socket.binaryType = 'arraybuffer';
         await new Promise((yes, no) => { socket.onopen = yes; socket.onerror = no; });
         started = performance.now();
@@ -426,14 +428,14 @@ try {
       const transfers = [];
       for (const size of [4096, 16 * 1024 * 1024]) {
         const payload = new Uint8Array(size).fill(97);
-        const uploaded = await fetch('/yoodesk/webclient/http/upload', {
+        const uploaded = await fetch(`/${productID}/webclient/http/upload`, {
           method: 'POST',
           body: payload,
         });
         if (uploaded.status !== 200 || (await uploaded.text()) !== (await hash(payload)))
           throw new Error(`upload integrity: ${size}`);
         await window.testPhase(`uploaded-${size}`);
-        const downloaded = await fetch(`/yoodesk/webclient/http/download?size=${size}`);
+        const downloaded = await fetch(`/${productID}/webclient/http/download?size=${size}`);
         const bytes = await downloaded.arrayBuffer();
         if (
           downloaded.status !== 200 ||
@@ -446,7 +448,7 @@ try {
       }
       const selectedPair = await link.selectedPair();
       const socket = new WebSocket(
-        location.origin.replace('https:', 'wss:') + '/yoodesk/webclient/http/ws',
+        location.origin.replace('https:', 'wss:') + `/${productID}/webclient/http/ws`,
         ['test.echo.v1'],
       );
       socket.binaryType = 'arraybuffer';
@@ -462,14 +464,14 @@ try {
           const wait = Math.min(20, options.holdLeaseSeconds - elapsed);
           await new Promise((resolve) => setTimeout(resolve, wait * 1000));
           elapsed += wait;
-          const status = await (await fetch('/yoodesk/test/lease-status/')).json();
+          const status = await (await fetch(`/${productID}/test/lease-status/`)).json();
           if (status.rejected !== 0 || socket.readyState !== WebSocket.OPEN)
             throw new Error('signed lease failed while holding WebSocket');
           await window.testPhase(`lease-acks-${status.accepted}`);
         }
         if (socket.readyState !== WebSocket.OPEN)
           throw new Error('WebSocket expired at original grant deadline');
-        const lease = await (await fetch('/yoodesk/test/lease-status/')).json();
+        const lease = await (await fetch(`/${productID}/test/lease-status/`)).json();
         if (lease.accepted < Math.floor(options.holdLeaseSeconds / 20) || lease.rejected !== 0)
           throw new Error('signed renewals were not acknowledged');
         if (
@@ -477,7 +479,7 @@ try {
           (!signalControl.lease || BigInt(signalControl.lease.lease_version) < 7n)
         )
           throw new Error('browser did not receive applied lease updates');
-        const probe = await fetch('/yoodesk/webclient/http/download?size=1');
+        const probe = await fetch(`/${productID}/webclient/http/download?size=1`);
         if (probe.status !== 200 || (await probe.arrayBuffer()).byteLength !== 1)
           throw new Error('HTTP failed after original grant expired');
         await window.testPhase('original-lease-survived');
@@ -510,7 +512,7 @@ try {
       const transfer = async (worker, size) => {
         const payload = new Uint8Array(size).fill(97);
         if (worker % 2 === 0) {
-          const response = await fetch('/yoodesk/webclient/http/upload', {
+          const response = await fetch(`/${productID}/webclient/http/upload`, {
             method: 'POST',
             body: payload,
           });
@@ -521,7 +523,7 @@ try {
               `concurrent upload integrity: status=${response.status} responseBytes=${uploadedHash.length} hashMatches=${hashMatches}`,
             );
         } else {
-          const response = await fetch(`/yoodesk/webclient/http/download?size=${size}`);
+          const response = await fetch(`/${productID}/webclient/http/download?size=${size}`);
           const body = await response.arrayBuffer();
           if (
             response.status !== 200 ||
@@ -540,7 +542,7 @@ try {
       await Promise.all(
         Array.from({ length: 64 }, async () => {
           const ws = new WebSocket(
-            location.origin.replace('https:', 'wss:') + '/yoodesk/webclient/http/ws',
+            location.origin.replace('https:', 'wss:') + `/${productID}/webclient/http/ws`,
           );
           ws.binaryType = 'arraybuffer';
           await new Promise((yes, no) => {
@@ -575,7 +577,7 @@ try {
       const start = performance.now();
       const deadline = start + options.stressSeconds * 1000;
       let successful = 0;
-      const latencies = globalThis.__yoodeskLoadHistogram();
+      const latencies = globalThis[`${productID}-load-histogram`]();
       await Promise.all(
         Array.from({ length: 128 }, async (_, worker) => {
           while (performance.now() < deadline) {
@@ -628,7 +630,7 @@ try {
       signalControl?.close();
       ws?.close();
     }
-  });
+  }, productID);
   if (errorCount()) throw new Error('fixture page errors');
   console.log(JSON.stringify({ ...result, browserVersion: browser.version(), diagnostics: { ...phases.snapshot(), pageErrors: errorCount() } }));
 } catch {

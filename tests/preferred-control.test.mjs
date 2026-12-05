@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { connectPreferredControl } from '../packages/transport/preferred-control.js';
@@ -5,7 +6,7 @@ import { ConnectivityError } from '../packages/transport/rtc.js';
 
 const context = {
   origin: 'https://device.example',
-  pathPrefix: '/yoodesk/webclient/http/',
+  pathPrefix: `/${defaultProductID}/webclient/http/`,
   sessionID: 'session',
   generation: '1',
   capability: 'http',

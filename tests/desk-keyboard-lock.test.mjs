@@ -29,11 +29,11 @@ function fixture(lock = async () => {}) {
     },
     addEventListener() {},
   };
-  const context = vm.createContext({
+  const context = vm.createContext({productId:'fixture-brand',
     state,
     document,
     canvas,
-    window: { __yoodeskDesk: diagnostic, addEventListener() {} },
+    window: { 'fixture-brand-desk-diagnostics': diagnostic, addEventListener() {} },
     navigator: {
       keyboard: {
         lock: async (...args) => {

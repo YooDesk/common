@@ -1,4 +1,5 @@
 // Ubuntu实际VNC/RustDesk桌面录制；不登录Windows，不以合成画面冒充RDP验收。
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -38,7 +39,7 @@ page.on('response', async (response) => {
   }
 });
 async function visit(cap) {
-  await page.goto(`${cfg.public_origin}/yoodesk/webclient/${cap}/`);
+  await page.goto(`${cfg.public_origin}/${productID}/webclient/${cap}/`);
   if (await page.locator('#credential').isVisible()) {
     await page.fill(
       '#credential',
@@ -107,9 +108,9 @@ try {
     });
   });
   await page.evaluate(async (id) => {
-    const csrf = (await (await fetch('/yoodesk/webclient/access/v2/session/')).json()).data
+    const csrf = (await (await fetch(`/${document.documentElement.dataset.productId}/webclient/access/v2/session/`)).json()).data
       .csrf_token;
-    const response = await fetch(`/yoodesk/webclient/vnc/api/v2/sessions/${id}/`, {
+    const response = await fetch(`/${document.documentElement.dataset.productId}/webclient/vnc/api/v2/sessions/${id}/`, {
       method: 'DELETE',
       headers: { 'X-CSRF-Token': csrf, 'X-Request-ID': crypto.randomUUID() },
     });

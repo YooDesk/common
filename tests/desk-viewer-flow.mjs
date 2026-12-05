@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 // 用真实网页检查自动连接、工具栏占位和权限切换；通过测试自己的 WS 引用制造断线。
 export async function verifyViewerFlow(page) {
-  await page.waitForFunction(() => window.__yoodeskDesk?.decodedFrames > 0);
+  await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames > 0);
   const displays = await page.evaluate(() => ({
     options: Array.from(document.querySelectorAll('#display option'), e => ({id: e.value, label: e.textContent})),
     hidden: document.querySelector('.display-picker').hidden,
@@ -52,14 +52,14 @@ export async function verifyViewerFlow(page) {
   assert.equal(await page.locator('#toolbar').evaluate(e => e.classList.contains('auto-hidden')), false);
   let writes = 0;
   const count = request => { if (/\/(input|clipboard|endpoint)\/$/.test(new URL(request.url()).pathname) && request.method() === 'POST') writes += 1; };
-  const original = await page.evaluate(() => window.__yoodeskDesk.sessionId);
+  const original = await page.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId);
   await page.evaluate(() => {window.__deskModeStream = window.__deskTestStream;});
   let creates = 0;
   const countCreates = request => {if (request.method() === 'POST' && /\/desk\/api\/v2\/sessions\/$/.test(new URL(request.url()).pathname)) creates += 1;};
   page.on('request', countCreates);
   await page.selectOption('#mode', 'view');
-  await page.waitForFunction(() => window.__yoodeskDesk.readOnly && !window.__yoodeskDesk.modePending);
-  assert.equal(await page.evaluate(() => window.__yoodeskDesk.sessionId), original);
+  await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].readOnly && !window[document.documentElement.dataset.productId + '-desk-diagnostics'].modePending);
+  assert.equal(await page.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId), original);
   await page.waitForTimeout(300);
   page.on('request', count);
   await page.locator('#screen').focus();
@@ -71,25 +71,25 @@ export async function verifyViewerFlow(page) {
   await page.waitForTimeout(600);
   page.off('request', count);
   assert.equal(writes, 0, '只看不能发输入或剪贴板/扩展写请求');
-  assert.equal(await page.evaluate(() => window.__yoodeskDesk.readOnly), true);
-  const viewId = await page.evaluate(() => window.__yoodeskDesk.sessionId);
+  assert.equal(await page.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].readOnly), true);
+  const viewId = await page.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId);
   await page.selectOption('#mode', 'control');
-  await page.waitForFunction(() => !window.__yoodeskDesk.readOnly && !window.__yoodeskDesk.modePending);
-  assert.equal(await page.evaluate(() => window.__yoodeskDesk.sessionId), viewId);
+  await page.waitForFunction(() => !window[document.documentElement.dataset.productId + '-desk-diagnostics'].readOnly && !window[document.documentElement.dataset.productId + '-desk-diagnostics'].modePending);
+  assert.equal(await page.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId), viewId);
   assert.equal(await page.evaluate(() => window.__deskModeStream === window.__deskTestStream && window.__deskTestStream.readyState === WebSocket.OPEN), true, '视频WS必须保持同一个连接');
   page.off('request', countCreates);
   assert.equal(creates, 0, '模式切换不得创建新会话');
-  assert.equal(await page.evaluate(() => window.__yoodeskDesk.readOnly), false);
+  assert.equal(await page.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].readOnly), false);
   await page.mouse.click(240, 260);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'screen', '点击画面后键盘应进入远程控制');
-  const before = await page.evaluate(() => ({id: window.__yoodeskDesk.sessionId, frames: window.__yoodeskDesk.decodedFrames}));
+  const before = await page.evaluate(() => ({id: window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId, frames: window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodedFrames}));
   await page.evaluate(() => window.__deskTestStream.close());
-  await page.waitForFunction(before => window.__yoodeskDesk.sessionId && window.__yoodeskDesk.sessionId !== before.id && window.__yoodeskDesk.decodedFrames > before.frames, before);
+  await page.waitForFunction(before => window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId && window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId !== before.id && window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodedFrames > before.frames, before);
   await page.context().setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
   await page.waitForTimeout(500);
   await page.context().setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await page.waitForFunction(() => document.getElementById('status').dataset.state === 'active' && !!window.__yoodeskDesk.sessionId);
+  await page.waitForFunction(() => document.getElementById('status').dataset.state === 'active' && !!window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId);
   return {autoConnected: true, autoReconnected: true, networkRecovered: true, viewOnlyNoInput: true, modeSwitch: true, modeSwitchWithoutReconnect: true, pinOrientation: true, overlayToolbar: true, toolbarAutoHide: true, brandTelemetry: true};
 }

@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import test from 'node:assert/strict';
 import {test as run} from 'node:test';
 import {connectInteractiveRecovery} from '../packages/transport/carrier-lane-resume.js';
@@ -80,7 +81,7 @@ run('abort during background RTC preparation closes the completed logical link',
 });
 
 run('failed role RTC stages return to the outer bounded TURN/WSS selector',async()=>{
-  const context={origin:'https://fixture.test',pathPrefix:'/yoodesk/webclient/',sessionID:'original',
+  const context={origin:'https://fixture.test',pathPrefix:`/${defaultProductID}/webclient/`,sessionID:'original',
     capability:'desktop',targetID:'screen',generation:'1'};
   const paths=[];let generation=0,closed=0;
   const link=await connectPreferred({context,policy:options.lanePolicy,

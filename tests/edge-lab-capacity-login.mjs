@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 // 独立设备逐一走正式PKCE和浏览器授权；不导入或共享Connector令牌。
 import { readFileSync, appendFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -24,12 +25,12 @@ try {
   });
   auth.setDefaultTimeout(20000);
   phase = 'account_login';
-  await auth.goto(config.account_origin + '/yoodesk/account/login/');
+  await auth.goto(config.account_origin + `/${productID}/account/login/`);
   await auth.getByLabel('邮箱', { exact: true }).fill(config.email);
   await auth.getByLabel('密码', { exact: true }).fill(config.password);
   await auth.getByRole('button', { name: '邮箱登录', exact: true }).click();
-  await auth.waitForURL('**/yoodesk/account/');
-  const headers = { 'X-YooDesk-Lab': '1' };
+  await auth.waitForURL(`**/${productID}/account/`);
+  const headers = { [`x-${productID}-lab`]: '1' };
   let lastLoginStart = 0;
   const read = async (profileIndex = index) => {
     const response = await context.request.get(
@@ -143,7 +144,7 @@ try {
   let cursor = '';
   const seenCursors = new Set();
   do {
-    const url = new URL('/yoodesk/api/v2/browser/devices/', config.account_origin);
+    const url = new URL(`/${productID}/api/v2/browser/devices/`, config.account_origin);
     url.search = new URLSearchParams({ limit: '100', ...(cursor ? { cursor } : {}) }).toString();
     // Use the same browser TLS policy and cookies as the account page.
     const data = await auth.evaluate(async (href) => {

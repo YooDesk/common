@@ -23,24 +23,24 @@ try {
   await page.goto(`${config.public_origin}/${config.product_id}/webclient/desk/`);
   await page.fill('#credential', (await readFile(resolve(fixture, config.access_key_file), 'utf8')).trim());
   await page.click('#login-form button');
-  await page.waitForFunction(() => window.__yoodeskDesk?.decodedFrames >= 3, null, { timeout: 45000 });
+  await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames >= 3, null, { timeout: 45000 });
   let input;
   if (process.argv[3]) {
     // 真实只看/控制切换会调用 input.release；同一业务会话之后仍须能注入。
-    const inputSession = await page.evaluate(() => window.__yoodeskDesk.sessionId);
+    const inputSession = await page.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId);
     await page.mouse.move(4, 3);
     await page.locator('#brand').hover();
     await page.locator('#toolbar-pin').click();
     await page.selectOption('#mode', 'view');
-    await page.waitForFunction(() => window.__yoodeskDesk.readOnly && !window.__yoodeskDesk.modePending);
+    await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].readOnly && !window[document.documentElement.dataset.productId + '-desk-diagnostics'].modePending);
     await page.selectOption('#mode', 'control');
-    await page.waitForFunction(() => !window.__yoodeskDesk.readOnly && !window.__yoodeskDesk.modePending);
-    assert.equal(await page.evaluate(() => window.__yoodeskDesk.sessionId), inputSession);
+    await page.waitForFunction(() => !window[document.documentElement.dataset.productId + '-desk-diagnostics'].readOnly && !window[document.documentElement.dataset.productId + '-desk-diagnostics'].modePending);
+    assert.equal(await page.evaluate(() => window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId), inputSession);
     const probePath = process.argv[3];
     const probe = JSON.parse((await readFile(probePath, 'utf16le')).replace(/^\uFEFF/, ''));
-    const marker = 'YooDesk-SYSTEM-worker-input';
+    const marker = 'SYSTEM-worker-test-input';
     const statuses = await page.evaluate(async ({ probe, marker, product }) => {
-      const diagnostic = window.__yoodeskDesk;
+      const diagnostic = window[document.documentElement.dataset.productId + '-desk-diagnostics'];
       const send = async (body) => {
         const response = await fetch(`/${product}/webclient/desk/api/v2/sessions/${diagnostic.sessionId}/input/`, {
           method: 'POST',
@@ -68,8 +68,8 @@ try {
   }
   const result = await page.evaluate(() => ({
     state: document.getElementById('status').dataset.state,
-    decodedFrames: window.__yoodeskDesk.decodedFrames,
-    sessionId: window.__yoodeskDesk.sessionId,
+    decodedFrames: window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodedFrames,
+    sessionId: window[document.documentElement.dataset.productId + '-desk-diagnostics'].sessionId,
     width: document.getElementById('screen').width,
     height: document.getElementById('screen').height,
     secureContext: window.isSecureContext,
@@ -85,9 +85,9 @@ try {
     state: document.getElementById('status')?.dataset.state,
     status: document.getElementById('status')?.textContent,
     message: document.getElementById('message')?.textContent,
-    decodedFrames: window.__yoodeskDesk?.decodedFrames || 0,
-    sessionId: window.__yoodeskDesk?.sessionId,
-    receivedFrames: window.__yoodeskDesk?.receivedFrames,
+    decodedFrames: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames || 0,
+    sessionId: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.sessionId,
+    receivedFrames: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.receivedFrames,
   })).catch(() => null) : null;
   const result = { error: error.message, state, errors };
   await writeFile(resolve(fixture, 'browser-report.json'), JSON.stringify(result, null, 2));
@@ -97,7 +97,7 @@ try {
   try {
   if (page) {
     await page.evaluate(async (product) => {
-      const diagnostic = window.__yoodeskDesk;
+      const diagnostic = window[document.documentElement.dataset.productId + '-desk-diagnostics'];
       if (!diagnostic?.csrf) return;
       const headers = { 'X-CSRF-Token': diagnostic.csrf, 'X-Request-ID': crypto.randomUUID() };
       if (diagnostic.sessionId) {

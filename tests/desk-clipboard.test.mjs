@@ -8,6 +8,27 @@ const source = await readFile(
   new URL('../packages/desk/desk-clipboard.js', import.meta.url),
   'utf8',
 );
+
+test('Desk factories from two brands share a window without replacing each other', async () => {
+  const families = ['chat', 'clipboard', 'extensions', 'files'];
+  const scripts = await Promise.all(families.map((family) => readFile(
+    new URL(`../packages/desk/desk-${family}.js`, import.meta.url), 'utf8',
+  )));
+  const window = {};
+  const dataset = { productId: 'first-brand' };
+  const context = vm.createContext({ window, document: { documentElement: { dataset } } });
+  for (const script of scripts) vm.runInContext(script, context);
+  const first = { ...window };
+  dataset.productId = 'second-brand';
+  for (const script of scripts) vm.runInContext(script, context);
+  assert.equal(Object.keys(window).length, 8);
+  for (const family of families) {
+    assert.equal(typeof window[`first-brand-desk-${family}`], 'function');
+    assert.equal(window[`first-brand-desk-${family}`], first[`first-brand-desk-${family}`]);
+    assert.equal(typeof window[`second-brand-desk-${family}`], 'function');
+  }
+});
+
 function clipboardFrame(text) {
   const bytes = text === undefined ? new Uint8Array() : new TextEncoder().encode(text);
   const frame = new Uint8Array(16 + bytes.length);
@@ -39,6 +60,7 @@ function fixture({
   };
   const window = { addEventListener() {} };
   const document = {
+    documentElement: {dataset: {productId: 'fixture-brand'}},
     get hidden() {
       return value.hidden;
     },
@@ -72,7 +94,7 @@ function fixture({
     atob,
   });
   vm.runInContext(source, context);
-  const api = window.createDeskClipboard({
+  const api = window['fixture-brand-desk-clipboard']({
     state,
     api: '/desk/api',
     say: (message) => value.errors.push(message),
@@ -192,12 +214,12 @@ test('failed local writes retain the remote content for a later permitted attemp
   try {
     f.api.start();
     await f.api.sync();
-    assert.equal(f.window.__yoodeskDesk.clipboardSync.state, 'blocked');
+    assert.equal(f.window['fixture-brand-desk-diagnostics'].clipboardSync.state, 'blocked');
     assert.equal(f.value.local, 'local-start');
     blocked = false;
     await f.api.sync();
     assert.equal(f.value.local, 'remote-start');
-    assert.equal(f.window.__yoodeskDesk.clipboardSync.state, 'active');
+    assert.equal(f.window['fixture-brand-desk-diagnostics'].clipboardSync.state, 'active');
   } finally {
     f.api.stop();
   }

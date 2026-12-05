@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { fixtureMessages } from './fixture-messages.mjs';
 const messages = fixtureMessages(process.stdin);
@@ -40,7 +41,7 @@ try {
         r.request().method() === 'GET',
     );
   phase = 'remote_first_page';
-  await page.goto(config.origin + '/yoodesk/admin/');
+  await page.goto(config.origin + `/${productID}/admin/`);
   const firstResponse = response();
   await page.getByRole('tab', { name: '当前远程', exact: true }).click();
   const first = (await (await firstResponse).json()).data;

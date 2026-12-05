@@ -1,6 +1,8 @@
 ﻿import { t, getLanguage, setLanguage, translateStatic, serverMessage } from './saas_i18n.js?v=20261019-2';
 const $ = document.getElementById.bind(document);
 const encoder = new TextEncoder();
+const productId = document.documentElement.dataset.productId;
+const quickHistoryKey = `${productId}/quick-history`;
 const productName = document.documentElement.dataset.productName;
 if (!productName) throw new Error("Missing product name from product.json");
 let summary = null;
@@ -14,17 +16,18 @@ let androidPollBusy = false, androidCapturePrompted = false;
 let lastUpdate = null;
 let aboutRequest = null;
 const androidRequests = new Map();
-if (window.YooDeskAndroid) {
+const androidNamespace = `${productId}-android`;
+if (window[androidNamespace]) {
   document.documentElement.classList.add('android-shell');
-  window.yoodeskAndroidResume = () => { resumeAndroidPermissions(); void refreshSummary(); };
-  window.yoodeskShowPassword = () => displayPassword(true);
-  window.yoodeskHidePassword = () => displayPassword(false);
+  window[`${androidNamespace}-resume`] = () => { resumeAndroidPermissions(); void refreshSummary(); };
+  window[`${androidNamespace}-show-password`] = () => displayPassword(true);
+  window[`${androidNamespace}-hide-password`] = () => displayPassword(false);
   $('authorization-link').addEventListener('click', event => {
     event.preventDefault();
     if (!$('authorization-link').hidden) openViewer($('authorization-link').href);
   });
 }
-window.yoodeskAdminReply = function (id, data, ok) {
+window[`${androidNamespace}-reply`] = function (id, data, ok) {
   const pending = androidRequests.get(id);
   if (!pending) return;
   androidRequests.delete(id); clearTimeout(pending.timer);
@@ -33,7 +36,7 @@ window.yoodeskAdminReply = function (id, data, ok) {
 };
 
 function openViewer(url) {
-  if (window.YooDeskAndroid) window.YooDeskAndroid.openExternal(url);
+  if (window[androidNamespace]) window[androidNamespace].openExternal(url);
   else window.open(url, '_blank', 'noopener,noreferrer');
 }
 
@@ -49,12 +52,12 @@ function hideToast() { $('toast').hidden = true; }
 function showError(error) { $('error').textContent = serverMessage(error.message) || t('操作失败，请重试。'); $('error').hidden = false; }
 // 中文注释：请求本机管理 API，标识真实管理页以读取长期密码，并限制超时与重定向。
 async function localApi(path, body, method = body === undefined ? 'GET' : 'POST') {
-  if (window.YooDeskAndroid) {
+  if (window[androidNamespace]) {
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { androidRequests.delete(id); reject(new Error(t('本机服务请求超时，请稍后重试。'))); }, 18000);
       androidRequests.set(id, { resolve, reject, timer });
-      window.YooDeskAndroid.request(id, method, path, JSON.stringify(body ?? null));
+      window[androidNamespace].request(id, method, path, JSON.stringify(body ?? null));
     });
   }
   const controller = new AbortController(), timeout = setTimeout(abortRequest, 18000);
@@ -62,7 +65,7 @@ async function localApi(path, body, method = body === undefined ? 'GET' : 'POST'
   function abortRequest() { controller.abort(); }
   try {
     const response = await fetch(path, { method, cache: 'no-store', redirect: 'error', signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', 'X-YooDesk-Admin-Page': '1' },
+      headers: { 'Content-Type': 'application/json', 'x-connector-admin-page': '1' },
       body: body === undefined ? undefined : JSON.stringify(body) });
     if (!response.ok) { const message = path === '/api/admin/saas/desktop' ? (await response.text()).slice(0, 1024) : ''; throw new Error(message && !message.trim().startsWith('<') ? serverMessage(message) : t('本机服务请求失败（{status}），请重试。', { status: response.status })); }
     return await response.json();
@@ -86,13 +89,13 @@ function switchPage(next) {
   if (next === 'permissions') { refreshAndroidPermissions(); void refreshAndroidCaptureReadiness(); }
 }
 // 中文注释：只在宿主提供安卓桥接时显示权限页，普通浏览器不展示无效入口。
-function androidBridge() { return window.YooDeskAndroid; }
+function androidBridge() { return window[androidNamespace]; }
 // 中文注释：读取真实系统状态，旧版宿主缺少接口时提示升级。
 function refreshAndroidPermissions() {
   const bridge = androidBridge();
   $('nav-permissions').hidden = !bridge;
   if (!bridge) return;
-  if (window.YooDeskAndroid) {
+  if (window[androidNamespace]) {
     const sharing = bridge.isScreenCaptureRunning();
     $('android-permission-toolbar').hidden = false;
     const label = sharing ? t('停止共享') : t('开启录屏');
@@ -103,7 +106,7 @@ function refreshAndroidPermissions() {
     }
   }
   for (const [id, method, yes, no] of [
-    ...window.YooDeskAndroid ? [] : [['capture-state', 'isScreenCaptureRunning', t('正在共享屏幕'), t('尚未开启录屏')]],
+    ...window[androidNamespace] ? [] : [['capture-state', 'isScreenCaptureRunning', t('正在共享屏幕'), t('尚未开启录屏')]],
     ['accessibility-state', 'isAccessibilityReady', t('已开启远程操作'), t('尚未开启无障碍输入服务')],
     ['battery-state', 'isIgnoringBatteryOptimizations', t('已忽略电池优化'), t('仍受电池优化限制')],
     ['notification-state', 'canPostNotifications', t('已允许通知'), t('尚未允许通知')]
@@ -113,7 +116,7 @@ function refreshAndroidPermissions() {
   }
 }
 function refreshAndroidCaptureReadiness() {
-  const bridge = window.YooDeskAndroid;
+  const bridge = window[androidNamespace];
   if (!bridge || page !== 'permissions' || document.hidden) return;
   if (!bridge.isScreenCaptureRunning()) { setText('capture-state', t('尚未开启录屏')); return; }
   setText('capture-state', bridge.isCaptureFrameReady() ? t('正在共享屏幕') : t('录屏已授权，等待首帧。'));
@@ -136,7 +139,7 @@ async function pollAndroidCapture() {
   androidPollBusy = true;
   try {
     refreshAndroidPermissions();
-    if (window.YooDeskAndroid) return;
+    if (window[androidNamespace]) return;
     const data = await localApi('/api/admin/viewers/online');
     if (!Array.isArray(data.viewers)) return;
     if (!data.viewers.length) { androidCapturePrompted = false; return; }
@@ -153,7 +156,7 @@ function displayPassword(visible) {
   button.setAttribute('aria-pressed', String(visible));
   button.setAttribute('aria-label', visible ? t('隐藏密码') : t('显示密码'));
   button.title = visible ? t('隐藏密码') : t('显示密码');
-  if (!visible) window.YooDeskAndroid?.protectVisiblePassword(false);
+  if (!visible) window[androidNamespace]?.protectVisiblePassword(false);
 }
 // 中文注释：账号状态完全来自 Server，浏览器不保存或恢复任何登录令牌。
 function renderState(message) { renderDesktopState(message); }
@@ -170,7 +173,7 @@ function renderDesktopState(message) {
   account.setAttribute('aria-label', account.textContent + '，' + hint);
   $('refresh-devices').disabled = !hasAccount || state !== 'logged_in' || devicesBusy || desktopCommandBusy;
   const states = { logged_out: t('仅限局域网访问 · 登录后启用互联网远程协助'), login_required: t('登录已失效，请重新登录。'), waiting_browser: t('请在浏览器完成登录，登录完成后所有界面将同步更新。'), opening_browser: t('正在准备登录…'), restoring: t('正在恢复账号授权…'), applying_host: t('正在更新本机授权…'), logout_pending: t('正在退出登录，等待服务器确认…'), waiting_network: t('正在恢复账号连接，请稍候…'), unavailable: t('正在连接本机服务…'), error: t('账号操作失败，请重试。') };
-  if (window.YooDeskAndroid) states.logged_out = t('未授权设备 · 点击登录开启远程协助');
+  if (window[androidNamespace]) states.logged_out = t('未授权设备 · 点击登录开启远程协助');
   const status = state === 'logged_in' ? loggedInStatus() : states[state] || t('正在同步账号状态…');
   const detail = state === 'logged_in' ? '' : serverMessage(message || desktopAccount?.message);
   $('login-state').textContent = detail ? status + '\n' + detail : status;
@@ -202,12 +205,12 @@ async function refreshDesktopAccount() {
     if (snapshot.device_id !== summary.saasDeviceId) throw new Error(t('本机身份已改变。'));
     snapshot.devices = JSON.parse(snapshot.devices_json || '[]');
     if (!Array.isArray(snapshot.devices)) throw new Error(t('设备目录响应无效。'));
-    if (window.YooDeskAndroid && JSON.stringify(previous) === JSON.stringify(snapshot)) return false;
+    if (window[androidNamespace] && JSON.stringify(previous) === JSON.stringify(snapshot)) return false;
     desktopAccount = snapshot;
     if (page === 'devices' && !devicesBusy && !desktopCommandBusy) renderDevices(snapshot.devices);
     return true;
   } catch (_) {
-    if (window.YooDeskAndroid && !previous) return false;
+    if (window[androidNamespace] && !previous) return false;
     desktopAccount = null;
     if (summary?.saasDesktopManaged && page === 'devices') emptyDevices(t('客户端连接中断，正在重试…'));
     return true;
@@ -348,7 +351,7 @@ function canConnectDevice(device) {
   return !!(deviceAccountKey() && summary?.viewerBase && !isSelf(device) && /^[1-9]\d{8}$/.test(device.session_code) && deviceProtocols(device).length);
 }
 // 中文注释：旧版本机备注仅作为编辑候选，按主节点、账号和设备隔离，不自动上传。
-function remarkKey(device) { return 'yoodesk/remarks/' + JSON.stringify([summary?.configuredRepeaterOrigin, desktopAccount?.account_id, device.device_id]); }
+function remarkKey(device) { return `${productId}/remarks/` + JSON.stringify([summary?.configuredRepeaterOrigin, desktopAccount?.account_id, device.device_id]); }
 // 中文注释：本地设置不可用时仍允许正常远控，存储操作由调用方报告错误。
 function readSetting(key, fallback = '') { try { return localStorage.getItem(key) || fallback; } catch (_) { return fallback; } }
 // 中文注释：按设备身份复用未变化的 DOM 行，只替换真实变化的行，保留文本选择、按钮焦点和安全的纯文本渲染。
@@ -463,7 +466,7 @@ async function pollAccountState() {
 // 中文注释：快速连接校验地址并拒绝自身连接，使用登录账号名作为发送者，保留历史。
 async function openQuick(raw, device, accountKey) {
   let value = String(raw || '').trim(); if (!value) throw new Error(t('请输入IP或会话码。'));
-  if (t(value) === t('清空历史记录')) { localStorage.removeItem('yoodesk/quick-history'); $('quick-target').value = ''; renderHistory(); toast('连接历史已清空。'); return; }
+  if (t(value) === t('清空历史记录')) { localStorage.removeItem(quickHistoryKey); $('quick-target').value = ''; renderHistory(); toast('连接历史已清空。'); return; }
   await refreshSummary();
   let protocol = 'desk';
   if (device) {
@@ -486,8 +489,8 @@ async function openQuick(raw, device, accountKey) {
     url.pathname = new URL('desk/', summary.lanViewerBase || summary.viewerBase).pathname;
     if (url.origin === location.origin) throw new Error(t('不能从本机连接自身。'));
   }
-  let history; try { history = JSON.parse(readSetting('yoodesk/quick-history', '[]')); } catch (_) { history = []; }
-  try { localStorage.setItem('yoodesk/quick-history', JSON.stringify([value, ...(Array.isArray(history) ? history : []).filter(otherTarget)].slice(0, 12))); } catch (_) { /* 中文注释：历史保存失败不阻止本次连接。 */ }
+  let history; try { history = JSON.parse(readSetting(quickHistoryKey, '[]')); } catch (_) { history = []; }
+  try { localStorage.setItem(quickHistoryKey, JSON.stringify([value, ...(Array.isArray(history) ? history : []).filter(otherTarget)].slice(0, 12))); } catch (_) { /* 中文注释：历史保存失败不阻止本次连接。 */ }
   // 中文注释：去掉重复历史项，最新目标排在前面。
   function otherTarget(item) { return item !== value; }
   // 中文注释：普通连接优先用当前登录账号作为远程发送者名称。
@@ -497,7 +500,7 @@ async function openQuick(raw, device, accountKey) {
 }
 // 中文注释：历史目标通过 option 文本安全写入，不执行用户输入。
 function renderHistory() {
-  let history; try { history = JSON.parse(readSetting('yoodesk/quick-history', '[]')); } catch (_) { history = []; }
+  let history; try { history = JSON.parse(readSetting(quickHistoryKey, '[]')); } catch (_) { history = []; }
   $('quick-history').replaceChildren();
   for (const target of Array.isArray(history) ? history : []) { const option = document.createElement('option'); option.value = target; $('quick-history').append(option); }
   if (Array.isArray(history) && history.length) { const clear = document.createElement('option'); clear.value = t('清空历史记录'); $('quick-history').append(clear); }
@@ -587,7 +590,7 @@ function bindEvents() {
   $('password').oninput = () => { passwordDraft = true; };
   $('password-visibility').onclick = function togglePassword() {
     const visible = $('password').type === 'password';
-    if (visible && window.YooDeskAndroid) window.YooDeskAndroid.protectVisiblePassword(true);
+    if (visible && window[androidNamespace]) window[androidNamespace].protectVisiblePassword(true);
     else displayPassword(visible);
   };
   // 中文注释：保存成功后才解除编辑保护，失败保留输入。
@@ -665,7 +668,7 @@ async function initialize() {
   $('update-automatic').closest('label').hidden = true;
   $('about-update-state').textContent = ''; resumeAndroidPermissions();
   try { await refreshSummary(); } catch (error) { showError(error); }
-  if (window.YooDeskAndroid) {
+  if (window[androidNamespace]) {
     setTimeout(pollAndroidStatus, 4000);
   } else {
     setInterval(pollAndroidCapture, 2000);

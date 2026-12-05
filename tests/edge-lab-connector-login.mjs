@@ -1,3 +1,4 @@
+import { productID } from './product-id.mjs';
 // 正式Connector授权流程；账号凭据只经stdin，输出仅包含状态和设备标识。
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -19,11 +20,11 @@ try {
   await page.goto(config.connector, { waitUntil: 'domcontentloaded' });
   const status = () =>
     page.evaluate(async () =>
-      (await fetch('/api/admin/saas/desktop', { headers: { 'X-YooDesk-Admin-Page': '1' } })).json(),
+      (await fetch('/api/admin/saas/desktop', { headers: { 'x-connector-admin-page': '1' } })).json(),
     );
   const waitOnline = async () => {
     const ready = await page.waitForFunction(async () => {
-      const state = await (await fetch('/api/admin/saas/desktop', { headers: { 'X-YooDesk-Admin-Page': '1' } })).json();
+      const state = await (await fetch('/api/admin/saas/desktop', { headers: { 'x-connector-admin-page': '1' } })).json();
       window.__labOnlineSamples = state.server_connected === true && state.state === 'logged_in'
         ? (window.__labOnlineSamples || 0) + 1 : 0;
       return window.__labOnlineSamples >= 3 ? state : false;
@@ -43,11 +44,11 @@ try {
       if (diagnostics.length < 30)
         diagnostics.push({ path: new URL(response.url()).pathname, status: response.status() });
     });
-    await auth.goto(config.account_origin + '/yoodesk/account/login/');
+    await auth.goto(config.account_origin + `/${productID}/account/login/`);
     await auth.getByLabel('邮箱', { exact: true }).fill(config.email);
     await auth.getByLabel('密码', { exact: true }).fill(config.password);
     await auth.getByRole('button', { name: '邮箱登录', exact: true }).click();
-    await auth.waitForURL('**/yoodesk/account/');
+    await auth.waitForURL(`**/${productID}/account/`);
     phase = 'connector_consent';
     if (current.state !== 'waiting_browser') await page.locator('#account-name').click();
     await page.locator('#authorization-link').waitFor();

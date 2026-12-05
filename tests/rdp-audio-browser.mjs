@@ -1,4 +1,5 @@
 // Ubuntu WebService -> Windows coder会话实际播放音频 -> 浏览器 -> 单文件带音轨MP4。
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -42,9 +43,9 @@ page.on('response', async (response) => {
 async function api(path, method = 'GET', body = null) {
   return page.evaluate(
     async ({ path, method, body }) => {
-      const csrf = (await (await fetch('/yoodesk/webclient/access/v2/session/')).json()).data
+      const csrf = (await (await fetch(`/${document.documentElement.dataset.productId}/webclient/access/v2/session/`)).json()).data
         .csrf_token;
-      const response = await fetch(`/yoodesk/webclient/rdp/api/v2/${path}`, {
+      const response = await fetch(`/${document.documentElement.dataset.productId}/webclient/rdp/api/v2/${path}`, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -62,7 +63,7 @@ async function api(path, method = 'GET', body = null) {
   );
 }
 try {
-  await page.goto(`${cfg.public_origin}/yoodesk/webclient/rdp/`);
+  await page.goto(`${cfg.public_origin}/${productID}/webclient/rdp/`);
   await page.fill('#credential', (await readFile(`${root}/manual-test/access.key`, 'utf8')).trim());
   await page.click('#login-form button');
   await page.waitForFunction(() => !document.body.classList.contains('login-required'));

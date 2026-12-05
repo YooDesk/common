@@ -1,7 +1,10 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 // Browser-only overrides exercise formatting and navigation without changing saved settings.
-const connectorBase=process.env.YOODESK_CONNECTOR_BASE || 'http://127.0.0.1:19446/';
+import { productID } from './product-id.mjs';
+
+const connectorBase=process.env.CONNECTOR_BASE || 'http://127.0.0.1:19446/';
+const deskPath=`/${productID}/webclient/desk/`;
 const authority=new URL(connectorBase);
 assert.ok(['127.0.0.1','localhost','[::1]'].includes(authority.hostname));
 const browser=await chromium.launch();
@@ -25,7 +28,7 @@ try {
   assert.ok(invitation.includes('临时密码：test1234') && invitation.includes('有效期至：'));
   assert.ok(invitation.includes('局域网访问：https://'));
   const urls=invitation.match(/https:\/\/\S+/g)||[];
-  assert.ok(urls.every(url=>new URL(url).pathname==='/yoodesk/webclient/desk/'));
+  assert.ok(urls.every(url=>new URL(url).pathname===deskPath));
   assert.ok(urls.every(url=>new URLSearchParams(new URL(url).hash.slice(1)).get('invite')==='i1.'+'a'.repeat(64)));
   const hint=invitation.split('\n').find(line=>line.startsWith('将'))||'';
   if(disabled.length===3) assert.equal(hint,'');
@@ -37,7 +40,7 @@ try {
   await page.waitForFunction(()=>!!window.openedQuickURL);
   let target=new URL(await page.evaluate(()=>window.openedQuickURL));
   assert.equal(target.origin,'https://192.0.2.8:30443');
-  assert.equal(target.pathname,'/yoodesk/webclient/desk/');
+  assert.equal(target.pathname,deskPath);
   await page.evaluate(()=>{window.openedQuickURL='';});
   await page.locator('#quick-target').fill('https://192.0.2.8:443');
   await page.locator('#quick-connect').click();

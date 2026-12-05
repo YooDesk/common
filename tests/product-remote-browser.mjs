@@ -1,4 +1,5 @@
 // 普通Chromium使用真实账号和产品API；只返回指标，不输出Cookie/grant。
+import { productID } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { productBrowserLifecycle } from './product-browser-lifecycle.mjs';
 import { remoteDiagnostics } from './remote-diagnostics.mjs';
@@ -10,16 +11,16 @@ const diagnostics = remoteDiagnostics();
 const lifecycle = productBrowserLifecycle();
 let output;
 try {
-  const origin = process.env.YOODESK_PRODUCT_ORIGIN;
-  const nativeOrigin = process.env.YOODESK_PRODUCT_FORBID_NATIVE;
-  const backendOrigin = process.env.YOODESK_PRODUCT_FORBID_BACKEND;
+  const origin = process.env.REMOTE_ACCESS_PRODUCT_ORIGIN;
+  const nativeOrigin = process.env.REMOTE_ACCESS_PRODUCT_FORBID_NATIVE;
+  const backendOrigin = process.env.REMOTE_ACCESS_PRODUCT_FORBID_BACKEND;
   browser = await chromium.launch({
     channel: 'chromium',
     headless: true,
-    args: [`--ignore-certificate-errors-spki-list=${process.env.YOODESK_PRODUCT_SPKI}`],
+    args: [`--ignore-certificate-errors-spki-list=${process.env.REMOTE_ACCESS_PRODUCT_SPKI}`],
   });
   const context = await browser.newContext();
-  if (process.env.YOODESK_PRODUCT_MODE === 'resume') {
+  if (process.env.REMOTE_ACCESS_PRODUCT_MODE === 'resume') {
     await context.addInitScript(() => {
       const NativeWebSocket = window.WebSocket;
       const NativePeerConnection = window.RTCPeerConnection;
@@ -47,8 +48,8 @@ try {
     });
   }
   if (
-    process.env.YOODESK_PRODUCT_RECOVER === 'true' &&
-    process.env.YOODESK_PRODUCT_MODE === 'rtc'
+    process.env.REMOTE_ACCESS_PRODUCT_RECOVER === 'true' &&
+    process.env.REMOTE_ACCESS_PRODUCT_MODE === 'rtc'
   ) {
     // 仅测试夹具捕获真实SCTP通道；关闭原生通道，不能伪造SDK失败或后端取消。
     await context.addInitScript(() => {
@@ -68,25 +69,25 @@ try {
   }
   let relayToInterrupt;
   let signalToInterrupt;
-  if (process.env.YOODESK_PRODUCT_CONTROL_RECOVER === 'true') {
+  if (process.env.REMOTE_ACCESS_PRODUCT_CONTROL_RECOVER === 'true') {
     await context.routeWebSocket(
-      `${origin.replace('https:', 'wss:')}/yoodesk/api/v2/sessions/*/signal/`,
+      `${origin.replace('https:', 'wss:')}/${productID}/api/v2/sessions/*/signal/`,
       (route) => {
         signalToInterrupt = { server: route.connectToServer(), client: route };
       },
     );
   }
-  if (process.env.YOODESK_PRODUCT_RECOVER === 'true') {
+  if (process.env.REMOTE_ACCESS_PRODUCT_RECOVER === 'true') {
     await context.routeWebSocket(
-      `${origin.replace('https:', 'wss:')}/yoodesk/api/v2/sessions/*/relay/`,
+      `${origin.replace('https:', 'wss:')}/${productID}/api/v2/sessions/*/relay/`,
       (route) => {
         relayToInterrupt = { server: route.connectToServer(), client: route };
       },
     );
   }
   let faultCandidates = 0;
-  if (process.env.YOODESK_PRODUCT_MODE === 'automatic') {
-    const blackhole = new URL(`udp://${process.env.YOODESK_PRODUCT_ICE_BLACKHOLE}`);
+  if (process.env.REMOTE_ACCESS_PRODUCT_MODE === 'automatic') {
+    const blackhole = new URL(`udp://${process.env.REMOTE_ACCESS_PRODUCT_ICE_BLACKHOLE}`);
     const rewriteCandidate = (line) => {
       const prefix = line.startsWith('a=') ? 'a=' : '';
       const parts = line.slice(prefix.length).split(/\s+/);
@@ -112,7 +113,7 @@ try {
       return JSON.stringify(value);
     };
     await context.routeWebSocket(
-      `${origin.replace('https:', 'wss:')}/yoodesk/api/v2/sessions/*/signal/`,
+      `${origin.replace('https:', 'wss:')}/${productID}/api/v2/sessions/*/signal/`,
       (route) => {
         const server = route.connectToServer();
         route.onMessage((message) => server.send(faultSignal(message)));
@@ -123,7 +124,7 @@ try {
   const targetBlocks = await blockProductTargets(context, [nativeOrigin, backendOrigin]);
   let blockedGlobalHTTP = 0;
   let blockedGlobalWebSocket = 0;
-  const globalOrigin = process.env.YOODESK_PRODUCT_GLOBAL_ORIGIN;
+  const globalOrigin = process.env.REMOTE_ACCESS_PRODUCT_GLOBAL_ORIGIN;
   if (globalOrigin && globalOrigin !== origin) {
     await context.route(`${globalOrigin}/**`, async (route) => {
       blockedGlobalHTTP++;
@@ -136,9 +137,9 @@ try {
   }
   const page = await context.newPage();
   await lifecycle.attach(page, context, origin);
-  if (process.env.YOODESK_PRODUCT_RECOVER === 'true')
+  if (process.env.REMOTE_ACCESS_PRODUCT_RECOVER === 'true')
     await page.exposeFunction('interruptProductRelay', () => {
-      if (process.env.YOODESK_PRODUCT_CONTROL_RECOVER === 'true') {
+      if (process.env.REMOTE_ACCESS_PRODUCT_CONTROL_RECOVER === 'true') {
         if (!signalToInterrupt) throw new Error('actual signaling not established');
         signalToInterrupt.server.close({ code: 1011, reason: 'test control interruption' });
         signalToInterrupt.client.close({ code: 1011, reason: 'test control interruption' });
@@ -162,26 +163,26 @@ try {
   });
   network.on('Network.webSocketClosed', ({ requestId }) => diagnostics.closed(requestId));
   phase = 'login';
-  await page.goto(`${origin}/yoodesk/account/login/`);
+  await page.goto(`${origin}/${productID}/account/login/`);
   await page.getByRole('button', { name: '使用身份提供方登录' }).click();
-  await page.waitForURL('**/yoodesk/account/');
+  await page.waitForURL(`**/${productID}/account/`);
   if (new URL(page.url()).origin !== origin) throw new Error('login returned to wrong origin');
   phase = 'product';
-  await page.goto(`${origin}/yoodesk/test/product/`);
+  await page.goto(`${origin}/${productID}/test/product/`);
   await page.evaluate(probeProductTargets, [nativeOrigin, backendOrigin]);
   if (targetBlocks().http !== 2 || targetBlocks().websocket !== 2)
     throw new Error('target network prohibition not exercised');
   if (globalOrigin && globalOrigin !== origin) {
-    await page.evaluate(async (globalOrigin) => {
+    await page.evaluate(async ({ globalOrigin, productID }) => {
       try {
-        await fetch(`${globalOrigin}/yoodesk/api/v2/sessions/forbidden/`, { mode: 'no-cors' });
+        await fetch(`${globalOrigin}/${productID}/api/v2/sessions/forbidden/`, { mode: 'no-cors' });
         throw new Error('direct Global HTTP unexpectedly succeeded');
       } catch (error) {
         if (error.message === 'direct Global HTTP unexpectedly succeeded') throw error;
       }
       await new Promise((resolve, reject) => {
         const ws = new WebSocket(
-          `${globalOrigin.replace('https:', 'wss:')}/yoodesk/api/v2/sessions/forbidden/signal/`,
+          `${globalOrigin.replace('https:', 'wss:')}/${productID}/api/v2/sessions/forbidden/signal/`,
         );
         const timer = setTimeout(() => reject(new Error('Global WS probe pending')), 3000);
         ws.onopen = () => reject(new Error('direct Global WS unexpectedly opened'));
@@ -190,12 +191,13 @@ try {
           resolve();
         };
       });
-    }, globalOrigin);
+    }, { globalOrigin, productID });
     if (blockedGlobalHTTP !== 1 || blockedGlobalWebSocket !== 1)
       throw new Error('Global network prohibition not exercised');
   }
   const evaluationTask = page.evaluate(
     async ({
+      productID,
       mode,
       revokeKind,
       expectedDownload,
@@ -207,7 +209,7 @@ try {
       resumeFallback,
       failureMode,
     }) => {
-      const sdk = window.YooDeskTransport;
+      const sdk = window[`${productID}-transport-sdk`];
       const resumeStep = (step) => {
         if (mode === 'resume') console.info('resume-step:' + step);
       };
@@ -225,7 +227,7 @@ try {
             },
           );
         });
-      const stats = async () => (await fetch('/yoodesk/test/product/status/')).json();
+      const stats = async () => (await fetch(`/${productID}/test/product/status/`)).json();
       const waitStats = async (predicate, label, start = performance.now()) => {
         while (performance.now() - start < 5000) {
           const value = await deadline(stats(), 5000 - (performance.now() - start), label);
@@ -240,7 +242,7 @@ try {
           .map((value) => value.toString(16).padStart(2, '0'))
           .join('');
       if ((await stats()).backend_requests !== 0) throw new Error('network probes reached backend');
-      const session = await (await fetch('/yoodesk/api/v2/browser/session/')).json();
+      const session = await (await fetch(`/${productID}/api/v2/browser/session/`)).json();
       const csrf = session.data.csrf_token;
       const headers = {
         'Content-Type': 'application/json',
@@ -248,7 +250,7 @@ try {
         'X-Request-ID': crypto.randomUUID(),
       };
       const leaseWindow = async (action) => {
-        const response = await fetch('/yoodesk/test/product/lease-window/', {
+        const response = await fetch(`/${productID}/test/product/lease-window/`, {
           method: 'POST',
           headers,
           body: JSON.stringify({ action }),
@@ -257,7 +259,7 @@ try {
           throw new Error('isolated lease window fixture rejected');
       };
       if (renew) await leaseWindow('shorten');
-      const created = await fetch('/yoodesk/api/v2/sessions/', {
+      const created = await fetch(`/${productID}/api/v2/sessions/`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -307,7 +309,7 @@ try {
       };
       const remoteContext = {
         origin: location.origin,
-        pathPrefix: '/yoodesk/webclient/http/',
+        pathPrefix: `/${productID}/webclient/http/`,
         sessionID: data.session_id,
         generation: data.negotiation_generation,
         capability: data.capability,
@@ -329,7 +331,7 @@ try {
         resumeStep('negotiate');
         const authorized = await sdk.negotiateSession({
           origin: location.origin,
-          productID: 'yoodesk',
+          productID,
           session: data,
           path: 'resume',
           csrfToken: csrf,
@@ -414,7 +416,7 @@ try {
           async prepare(path) {
             authorized = await sdk.negotiateSession({
               origin: location.origin,
-              productID: 'yoodesk',
+              productID,
               session: authorized,
               path,
               csrfToken: csrf,
@@ -433,7 +435,7 @@ try {
                 if (!retrying && !sessionRevoked)
                   await sdk.releaseSession({
                     origin: location.origin,
-                    productID: 'yoodesk',
+                    productID,
                     session: owned,
                     csrfToken: csrf,
                     requestID: crypto.randomUUID(),
@@ -496,20 +498,20 @@ try {
       }
       const pair = await link.selectedPair();
       resumeStep('download');
-      const downloaded = await link.http.request('/yoodesk/webclient/http/payload', {
+      const downloaded = await link.http.request(`/${productID}/webclient/http/payload`, {
         headers: { Authorization: 'Bearer browser-test-only' },
       });
       const download = await downloaded.arrayBuffer();
       if (download.byteLength !== 2097152 || (await hex(download)) !== expectedDownload)
         throw new Error('product download integrity');
       const upload = Uint8Array.from({ length: 2097152 }, (_, index) => (index * 17 + 3) % 251);
-      const uploaded = await link.http.request('/yoodesk/webclient/http/upload', {
+      const uploaded = await link.http.request(`/${productID}/webclient/http/upload`, {
         method: 'POST',
         body: upload,
       });
       if ((await uploaded.text()) !== (await hex(upload)))
         throw new Error('product upload integrity');
-      const streaming = await link.http.request('/yoodesk/webclient/http/body-stream');
+      const streaming = await link.http.request(`/${productID}/webclient/http/body-stream`);
       const reader = streaming.body.getReader();
       const first = await deadline(reader.read(), 5000, 'streaming response body pending');
       if (first.done || first.value.byteLength === 0) throw new Error('streaming response absent');
@@ -521,7 +523,7 @@ try {
         bodyCancelAt,
       );
       let socket = link.openSocket(
-        `${location.origin.replace('https:', 'wss:')}/yoodesk/webclient/http/ws`,
+        `${location.origin.replace('https:', 'wss:')}/${productID}/webclient/http/ws`,
       );
       socket.binaryType = 'arraybuffer';
       await deadline(
@@ -746,7 +748,7 @@ try {
         let maintenanceFailure;
         maintenanceTask = sdk.maintainSessionLease({
           origin: location.origin,
-          productID: 'yoodesk',
+          productID,
           session: leaseSession,
           csrfToken: csrf,
           control,
@@ -775,7 +777,7 @@ try {
           oldClosed = businessClosed;
         const write = Uint8Array.from({ length: 131072 }, (_, index) => index % 239);
         const failedWrite = oldLink.http
-          .request('/yoodesk/webclient/http/write-once', { method: 'POST', body: write })
+          .request(`/${productID}/webclient/http/write-once`, { method: 'POST', body: write })
           .then(
             () => false,
             () => true,
@@ -825,7 +827,7 @@ try {
         let next;
         // RTC隧道结束会终止Native原协商实例；恢复须重新授权，不能复用终态实例。
         if (controlRecover || mode === 'rtc') {
-          const response = await fetch('/yoodesk/api/v2/sessions/', {
+          const response = await fetch(`/${productID}/api/v2/sessions/`, {
             method: 'POST',
             headers: { ...headers, 'X-Request-ID': crypto.randomUUID() },
             body: JSON.stringify({
@@ -843,7 +845,7 @@ try {
         } else
           next = await sdk.negotiateSession({
             origin: location.origin,
-            productID: 'yoodesk',
+            productID,
             session: oldSession,
             path: 'websocket',
             csrfToken: csrf,
@@ -872,7 +874,7 @@ try {
         maintenanceFailure = undefined;
         maintenanceTask = sdk.maintainSessionLease({
           origin: location.origin,
-          productID: 'yoodesk',
+          productID,
           session: leaseSession,
           csrfToken: csrf,
           control,
@@ -888,13 +890,13 @@ try {
         oldControl.close();
         await sdk.releaseSession({
           origin: location.origin,
-          productID: 'yoodesk',
+          productID,
           session: oldSession,
           csrfToken: csrf,
           requestID: crypto.randomUUID(),
         });
         socket = link.openSocket(
-          `${location.origin.replace('https:', 'wss:')}/yoodesk/webclient/http/ws`,
+          `${location.origin.replace('https:', 'wss:')}/${productID}/webclient/http/ws`,
         );
         socket.binaryType = 'arraybuffer';
         await deadline(
@@ -959,7 +961,7 @@ try {
         let failure;
         maintenanceTask = sdk.maintainSessionLease({
           origin: location.origin,
-          productID: 'yoodesk',
+          productID,
           session: leaseSession,
           csrfToken: csrf,
           control,
@@ -1005,7 +1007,7 @@ try {
         const requestID = crypto.randomUUID();
         const options = {
           origin: location.origin,
-          productID: 'yoodesk',
+          productID,
           session: leaseSession,
           csrfToken: csrf,
           requestID,
@@ -1067,7 +1069,7 @@ try {
       }
       const abort = new AbortController();
       const aborted = link.http
-        .request('/yoodesk/webclient/http/slow', { signal: abort.signal })
+        .request(`/${productID}/webclient/http/slow`, { signal: abort.signal })
         .then(
           () => 'unexpected success',
           (error) => error.name,
@@ -1082,10 +1084,10 @@ try {
         'abort did not cancel backend',
         abortAt,
       );
-      const recovered = await link.http.request('/yoodesk/webclient/http/payload');
+      const recovered = await link.http.request(`/${productID}/webclient/http/payload`);
       if ((await hex(await recovered.arrayBuffer())) !== expectedDownload)
         throw new Error('flow abort closed session');
-      const pending = link.http.request('/yoodesk/webclient/http/slow').then(
+      const pending = link.http.request(`/${productID}/webclient/http/slow`).then(
         () => true,
         () => false,
       );
@@ -1096,8 +1098,8 @@ try {
       const revoked = await deadline(
         fetch(
           revokeKind === 'parent'
-            ? '/yoodesk/api/v2/browser/logout/'
-            : `/yoodesk/api/v2/sessions/${leaseSession.session_id}/`,
+            ? `/${productID}/api/v2/browser/logout/`
+            : `/${productID}/api/v2/sessions/${leaseSession.session_id}/`,
           {
             method: revokeKind === 'parent' ? 'POST' : 'DELETE',
             headers: { 'X-CSRF-Token': csrf, 'X-Request-ID': crypto.randomUUID() },
@@ -1168,28 +1170,29 @@ try {
       };
     },
     {
-      mode: process.env.YOODESK_PRODUCT_MODE,
-      revokeKind: process.env.YOODESK_PRODUCT_REVOKE,
-      expectedDownload: process.env.YOODESK_PRODUCT_DOWNLOAD_SHA256,
-      renew: process.env.YOODESK_PRODUCT_RENEW === 'true',
-      rolling: process.env.YOODESK_PRODUCT_ROLLING === 'true',
-      recover: process.env.YOODESK_PRODUCT_RECOVER === 'true',
-      controlRecover: process.env.YOODESK_PRODUCT_CONTROL_RECOVER === 'true',
-      resumeTURN: process.env.YOODESK_PRODUCT_RESUME_TURN === 'true',
-      resumeFallback: process.env.YOODESK_PRODUCT_RESUME_FALLBACK ?? '',
-      failureMode: process.env.YOODESK_PRODUCT_FAILURE_MODE ?? '',
+      productID,
+      mode: process.env.REMOTE_ACCESS_PRODUCT_MODE,
+      revokeKind: process.env.REMOTE_ACCESS_PRODUCT_REVOKE,
+      expectedDownload: process.env.REMOTE_ACCESS_PRODUCT_DOWNLOAD_SHA256,
+      renew: process.env.REMOTE_ACCESS_PRODUCT_RENEW === 'true',
+      rolling: process.env.REMOTE_ACCESS_PRODUCT_ROLLING === 'true',
+      recover: process.env.REMOTE_ACCESS_PRODUCT_RECOVER === 'true',
+      controlRecover: process.env.REMOTE_ACCESS_PRODUCT_CONTROL_RECOVER === 'true',
+      resumeTURN: process.env.REMOTE_ACCESS_PRODUCT_RESUME_TURN === 'true',
+      resumeFallback: process.env.REMOTE_ACCESS_PRODUCT_RESUME_FALLBACK ?? '',
+      failureMode: process.env.REMOTE_ACCESS_PRODUCT_FAILURE_MODE ?? '',
     },
   );
   const evaluationBudget =
-    process.env.YOODESK_PRODUCT_FAILURE_MODE === 'stall'
+    process.env.REMOTE_ACCESS_PRODUCT_FAILURE_MODE === 'stall'
       ? 10000
-      : process.env.YOODESK_PRODUCT_MODE === 'resume'
+      : process.env.REMOTE_ACCESS_PRODUCT_MODE === 'resume'
         ? 60000
-        : process.env.YOODESK_PRODUCT_ROLLING === 'true'
+        : process.env.REMOTE_ACCESS_PRODUCT_ROLLING === 'true'
           ? 120000
           : 70000;
   const evaluation = lifecycle.wait(evaluationTask, evaluationBudget);
-  if (process.env.YOODESK_PRODUCT_RECOVER === 'true')
+  if (process.env.REMOTE_ACCESS_PRODUCT_RECOVER === 'true')
     await Promise.race([
       page.getByRole('button', { name: '重新连接' }).click({ timeout: 20000 }),
       evaluation.then(() => {
@@ -1205,7 +1208,7 @@ try {
     (blockedGlobalHTTP !== 1 || blockedGlobalWebSocket !== 1)
   )
     throw new Error('business attempted direct Global entry');
-  if (process.env.YOODESK_PRODUCT_MODE === 'automatic') {
+  if (process.env.REMOTE_ACCESS_PRODUCT_MODE === 'automatic') {
     if (faultCandidates < 1) throw new Error('ICE fault did not intercept real candidates');
     result.automatic.candidatesRewritten = faultCandidates;
     result.automatic.fault = 'unreachable-loopback-candidates';

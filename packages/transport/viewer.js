@@ -22,7 +22,7 @@ export async function attachViewer(productID) {
       window.parent !== window &&
       window.parent.location.origin === location.origin &&
       window.parent.location.pathname.startsWith(`/${productID}/webclient/`) &&
-      window.parent.__yoodeskTransportReady
+      window.parent[`${productID}-transport-ready`]
     )
       owner = window.parent;
   } catch (error) {
@@ -30,10 +30,10 @@ export async function attachViewer(productID) {
   }
   if (owner === window && !['turn', 'websocket', 'wss'].includes(new URLSearchParams(location.search).get('transport')))
     prepareResourceBridge(productID).catch(() => {});
-  owner.__yoodeskTransportReady ||= owner === window && location.pathname.endsWith('/desk/')
+  owner[`${productID}-transport-ready`] ||= owner === window && location.pathname.endsWith('/desk/')
     ? connectDeskEntry(productID)
     : connectViewer(productID);
-  const transport = await owner.__yoodeskTransportReady;
+  const transport = await owner[`${productID}-transport-ready`];
   if (transport.productID !== productID || transport.origin !== location.origin)
     throw new Error('viewer transport identity changed');
   transport.attach(window);
@@ -140,7 +140,7 @@ export async function connectViewer(productID, recovery) {
   const bootstrap = await read({ signal: selectionSignal });
   const pageHeaders = {
     'X-CSRF-Token': bootstrap.csrf_token,
-    'X-YooDesk-Viewer-Page': bootstrap.page_id,
+    [`X-${productID}-Viewer-Page`]: bootstrap.page_id,
   };
   let authorized, context, common;
   const probeEvents = [];
@@ -505,7 +505,7 @@ export async function connectViewer(productID, recovery) {
         }
         try { next.attach(window); }
         catch (error) { await next.close(); throw error; }
-        window.__yoodeskTransportReady = replacement;
+        window[`${productID}-transport-ready`] = replacement;
         return next;
       },
       attach(frame) {

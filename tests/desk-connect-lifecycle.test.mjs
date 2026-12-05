@@ -10,7 +10,7 @@ function fixture(){
   const gate=new Promise(resolve=>release=resolve),posted=new Promise(resolve=>entered=resolve);
   const state={sessionId:null,stream:null,readonly:false,capabilities:{pointer:true,keyboard:true}};
   let serial=0;
-  const context=vm.createContext({state,api:'/desk',window:new EventTarget(),navigator:{onLine:true},AbortController,AbortSignal,DOMException,Promise,performance,
+  const context=vm.createContext({productId:'fixture-brand',state,api:'/desk',window:new EventTarget(),navigator:{onLine:true},AbortController,AbortSignal,DOMException,Promise,performance,
     connectorAccess:false, document:{documentElement:{dataset:{}}},location:{pathname:'/desk/',href:'https://device.example/desk/',reload(){reloads++;}},
     viewerRecoveryTransport:null, viewerRecoveryCredential:'',
     viewerEntryFetch:async()=>({ok:true,headers:{get:()=> 'text/html'}}),
@@ -32,7 +32,7 @@ test('Desk heartbeat uses authenticated events while the video writer is busy',(
   const {context,state}=fixture();
   const sent=[];let tick,restarts=0,now=1000;
   Object.assign(context,{setInterval:fn=>{tick=fn;},performance:{now:()=>now},el:()=>null,WebSocket:{OPEN:1},restartConnection:()=>{restarts++;}});
-  context.window.__yoodeskDesk={};
+  context.window['fixture-brand-desk-diagnostics']={};
   state.stats={frames:0,bytes:0,since:0,ping:null};
   state.stream={readyState:1,send:()=>{throw new Error('video write must not carry heartbeat');}};
   state.events={readyState:1,send:message=>sent.push(JSON.parse(message))};

@@ -5,10 +5,16 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { productID, productDirectoryName } from './product-id.mjs';
+import { liveOrigin } from './live-origin.mjs';
 
-const root = join(process.env.LOCALAPPDATA, 'YooDesk');
+const origin = liveOrigin(process.env.GLOBAL_ORIGIN, 'GLOBAL_ORIGIN');
+const productEnv = productID.replaceAll('-', '_');
+let connector = process.env.CONNECTOR_SETTINGS_TEST_ADMIN_URL;
+const executable = process.env.CONNECTOR_SETTINGS_TEST_EXE;
+if (!connector && !executable) throw new Error('Set CONNECTOR_SETTINGS_TEST_ADMIN_URL or CONNECTOR_SETTINGS_TEST_EXE');
+const root = join(process.env.LOCALAPPDATA, productDirectoryName);
 const credentials = JSON.parse(await readFile(join(root, 'local-x64-release/live-qa-account.json'), 'utf8'));
 const originalPassword = (await readFile(join(root, 'local-x64-release/certs/access.key'), 'utf8')).trim();
 const evidence = new URL('../../artifacts/connector-settings-live/', import.meta.url);
@@ -26,18 +32,15 @@ let card;
 let device;
 let guest;
 const guestErrors = [];
-const origin = 'https://yoodesk.leagsoft.com';
-let connector = process.env.YOODESK_LIVE_TEST_CONNECTOR;
 let connectorProcess;
 let identityPath;
 if (!connector) {
   identityPath = join(root, 'local-x64-release', 'live-test-' + randomUUID() + '.json');
-  connectorProcess = spawn(fileURLToPath(new URL('../../install/windows/x86_64/release/bin/connector-http.exe', import.meta.url)),
-    [origin + '/yoodesk/'], {
+  connectorProcess = spawn(executable, [`${origin}/${productID}/`], {
       windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
-      env: { ...process.env, YOODESK_CONNECTOR_PORT: '0',
-        YOODESK_BACKEND_KEY_FILE: join(root, 'local-x64-release/certs/connector-backend.key'),
-        YOODESK_CONNECTOR_IDENTITY_FILE: identityPath },
+      env: { ...process.env, [`${productEnv}_CONNECTOR_PORT`]: '0',
+        [`${productEnv}_BACKEND_KEY_FILE`]: join(root, 'local-x64-release/certs/connector-backend.key'),
+        [`${productEnv}_CONNECTOR_IDENTITY_FILE`]: identityPath },
     });
   const lines = createInterface({ input: connectorProcess.stdout });
   connector = await new Promise((resolve, reject) => {
@@ -52,9 +55,9 @@ if (!connector) {
   lines.close();
 }
 const status = () => local.evaluate(async () => (await fetch('/api/admin/saas/desktop',
-  { headers: { 'X-YooDesk-Admin-Page': '1' } })).json());
+  { headers: { 'x-connector-admin-page': '1' } })).json());
 const settings = () => local.evaluate(async () => (await fetch('/api/admin/local-settings',
-  { headers: { 'X-YooDesk-Admin-Page': '1' } })).json());
+  { headers: { 'x-connector-admin-page': '1' } })).json());
 function begin(name) { phase = name; console.log(JSON.stringify({ phase })); }
 function pass() { results.push({ phase, passed: true }); }
 async function idle() {
@@ -80,7 +83,7 @@ async function password(value) {
 }
 async function directory(protocol, enabled) {
   for (let attempt = 0; attempt < 35; attempt++) {
-    await account.goto(origin + '/yoodesk/account/');
+    await account.goto(origin + `/${productID}/account/`);
     card = account.locator('.device-card').filter({ has: account.locator('.device-code', { hasText: device }) });
     const count = await card.locator(`a.protocol-tag[href*="/${protocol}/"]`).count();
     if ((count > 0) === enabled && await card.count()) return;
@@ -139,22 +142,22 @@ try {
   pass();
 
   begin('live_global_login_and_connector_consent');
-  await account.goto(origin + '/yoodesk/account/login/');
+  await account.goto(origin + `/${productID}/account/login/`);
   await account.getByLabel('邮箱', { exact: true }).fill(credentials.email);
   await account.getByLabel('密码', { exact: true }).fill(credentials.password);
   await account.getByRole('button', { name: '邮箱登录', exact: true }).click();
-  await account.waitForURL('**/yoodesk/account/');
+  await account.waitForURL(`**/${productID}/account/`);
   await local.locator('#account-name').click();
   await local.locator('#authorization-link').waitFor();
   const consentURL = await local.locator('#authorization-link').getAttribute('href');
   await account.goto(consentURL);
   assert.equal((await status()).has_account, false);
   await account.getByRole('link', { name: '取消并返回个人中心', exact: true }).click();
-  await account.waitForURL('**/yoodesk/account/');
+  await account.waitForURL(`**/${productID}/account/`);
   assert.equal((await status()).has_account, false);
   await account.goto(consentURL);
   await account.getByRole('link', { name: '使用其他账号', exact: true }).click();
-  await account.waitForURL('**/yoodesk/account/login/');
+  await account.waitForURL(`**/${productID}/account/login/`);
   await account.getByLabel('邮箱', { exact: true }).waitFor();
   await account.waitForTimeout(2500);
   assert.ok(new URL(account.url()).pathname.endsWith('/account/login/'));
@@ -166,10 +169,10 @@ try {
   }
   await account.setViewportSize({ width: 1360, height: 900 });
   await account.locator('#confirm_submit').click();
-  await account.waitForURL('**/yoodesk/account/');
+  await account.waitForURL(`**/${productID}/account/`);
   await account.screenshot({ path: new URL('consent-authorized.png', evidence).pathname.replace(/^\/(\w:)/, '$1'), scale: 'css' });
   await local.waitForFunction(async () => (await (await fetch('/api/admin/saas/desktop',
-    { headers: { 'X-YooDesk-Admin-Page': '1' } })).json()).has_account);
+    { headers: { 'x-connector-admin-page': '1' } })).json()).has_account);
   device = (await status()).device_id;
   await directory('desk', true);
   pass();
@@ -235,7 +238,7 @@ try {
   await guest.locator('#login-error').filter({ hasText: 'incorrect local access password' }).waitFor();
   await guest.locator('#credential').fill(rotated);
   await guest.locator('#login-form button[type=submit]').click();
-  await guest.waitForFunction(() => window.__yoodeskDesk?.decodedFrames > 0, undefined, { timeout: 40000 });
+  await guest.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames > 0, undefined, { timeout: 40000 });
   await guest.screenshot({ path: new URL('global-desk.png', evidence).pathname.replace(/^\/(\w:)/, '$1'), scale: 'css' });
   pass();
 
@@ -305,7 +308,7 @@ try {
   if (device) {
     begin('remove_isolated_test_device');
     try {
-      await account.goto(origin + '/yoodesk/account/');
+      await account.goto(origin + `/${productID}/account/`);
       const testCard = account.locator('.device-card').filter({ has: account.locator('.device-code', { hasText: device }) });
       if (await testCard.count()) {
         account.once('dialog', dialog => dialog.accept());

@@ -1,17 +1,18 @@
 // Live authorized viewer integration; opt-in only. Never outputs invitation credentials.
+import { productID } from './product-id.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-const adminURL = process.env.YOODESK_CONNECTOR_ADMIN_URL;
+const adminURL = process.env.VIEWER_TEST_CONNECTOR_ADMIN_URL;
 if (!adminURL)
-  throw new Error('Set YOODESK_CONNECTOR_ADMIN_URL explicitly for this live integration test');
+  throw new Error('Set VIEWER_TEST_CONNECTOR_ADMIN_URL explicitly for this live integration test');
 const browser = await chromium.launch();
 let secret = '';
 try {
   const admin = await browser.newPage();
   await admin.goto(adminURL);
   const data = await admin.evaluate(async () => {
-    const headers = { 'x-yoodesk-admin-page': '1' };
+    const headers = { 'x-connector-admin-page': '1' };
     const summary = await (await fetch('/api/admin/summary', { headers })).json();
     const account = await (await fetch('/api/admin/saas/desktop', { headers })).json();
     const response = await fetch('/api/admin/invitation/create', {
@@ -23,7 +24,7 @@ try {
     return { summary, account, invitation: await response.json() };
   });
   secret = data.invitation.token;
-  for (const protocol of (process.env.YOODESK_VIEWER_PROTOCOLS || 'desk,ssh,vnc,rdp').split(',')) {
+  for (const protocol of (process.env.VIEWER_TEST_PROTOCOLS || 'desk,ssh,vnc,rdp').split(',')) {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
     let transportBoots = 0;
@@ -153,8 +154,8 @@ try {
             }, 100);
         }
       };
-    }, process.env.YOODESK_VIEWER_FAST_FAILURE === '1');
-    if (process.env.YOODESK_VIEWER_FAULT === 'wss')
+    }, process.env.VIEWER_TEST_FAST_FAILURE === '1');
+    if (process.env.VIEWER_TEST_FAULT === 'wss')
       await page.route('**/transport/session/', async (route) => {
         const response = await route.fetch();
         if (route.request().method() !== 'POST') return route.fulfill({ response });
@@ -162,7 +163,7 @@ try {
         data.data.policy.allowTURN = false;
         return route.fulfill({ response, json: data });
       });
-    if (process.env.YOODESK_VIEWER_FAULT)
+    if (process.env.VIEWER_TEST_FAULT)
       await page.addInitScript((mode) => {
         const Native = window.WebSocket;
         function rewrite(text) {
@@ -202,9 +203,9 @@ try {
         }
         Object.setPrototypeOf(Socket, Native);
         window.WebSocket = Socket;
-      }, process.env.YOODESK_VIEWER_FAULT);
+      }, process.env.VIEWER_TEST_FAULT);
     page.on('pageerror', (e) => errors.push(e.message));
-    if (process.env.YOODESK_VIEWER_FAULT) {
+    if (process.env.VIEWER_TEST_FAULT) {
       page.on('response', async (r) => {
         if (r.url().includes('/transport/') || r.url().endsWith('/negotiate/'))
           console.log(
@@ -251,15 +252,15 @@ try {
     });
     const url = new URL(protocol + '/', data.summary.viewerBase);
     url.searchParams.set('device_id', data.account.session_code);
-    const requestedTransport = process.env.YOODESK_VIEWER_TRANSPORT;
+    const requestedTransport = process.env.VIEWER_TEST_TRANSPORT;
     if (requestedTransport) url.searchParams.set('transport', requestedTransport);
     url.hash = new URLSearchParams({ invite: secret }).toString();
     const navigated = await page.goto(url.href);
     assert.equal(navigated.status(), 200, 'viewer navigation failed');
-    await page.waitForFunction(() => !!window.__yoodeskTransportReady, null, { timeout: 30000 });
+    await page.waitForFunction(() => !!window[`${document.documentElement.dataset.productId}-transport-ready`], null, { timeout: 30000 });
     await page.evaluate(() =>
       Promise.race([
-        window.__yoodeskTransportReady.then(() => true),
+        window[`${document.documentElement.dataset.productId}-transport-ready`].then(() => true),
         new Promise((_, reject) =>
           setTimeout(() => reject(new Error('transport deadline')), 90000),
         ),
@@ -268,12 +269,12 @@ try {
     console.log(
       JSON.stringify({
         protocol,
-        selected: await page.evaluate(async () => (await window.__yoodeskTransportReady).state),
+        selected: await page.evaluate(async () => (await window[`${document.documentElement.dataset.productId}-transport-ready`]).state),
       }),
     );
     if (requestedTransport) {
       const selected = await page.evaluate(
-        async () => (await window.__yoodeskTransportReady).state,
+        async () => (await window[`${document.documentElement.dataset.productId}-transport-ready`]).state,
       );
       assert.equal(selected.path, requestedTransport === 'wss' ? 'websocket' : requestedTransport);
       assert.equal(selected.attempts.length, 1, 'explicit path silently switched');
@@ -285,7 +286,7 @@ try {
     }
     if (protocol === 'desk')
       await page
-        .waitForFunction(() => window.__yoodeskDesk?.decodedFrames > 0, null, { timeout: 40000 })
+        .waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames > 0, null, { timeout: 40000 })
         .catch(async (error) => {
           console.log(
             JSON.stringify(
@@ -294,7 +295,7 @@ try {
                 message: document.querySelector('#message')?.textContent,
                 path: document.documentElement.dataset.transportPath,
                 state: document.documentElement.dataset.transportState,
-                frames: window.__yoodeskDesk?.decodedFrames,
+                frames: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames,
                 requests: window.__transportRequests,
                 sockets: window.__transportSockets,
                 rtc: await Promise.all(
@@ -326,7 +327,7 @@ try {
         });
     else await page.locator('#connection-new-tab').waitFor({ state: 'visible', timeout: 30000 });
     const state = await page.evaluate(async () => ({
-      state: (await window.__yoodeskTransportReady).state,
+      state: (await window[`${document.documentElement.dataset.productId}-transport-ready`]).state,
       path: document.documentElement.dataset.transportPath,
     }));
     console.log(
@@ -338,11 +339,11 @@ try {
       }),
     );
     let expected = { turn: 'turn', all: 'websocket', wss: 'websocket' }[
-      process.env.YOODESK_VIEWER_FAULT
+      process.env.VIEWER_TEST_FAULT
     ];
     if (
-      process.env.YOODESK_VIEWER_BUSINESS_FIRST === '1' &&
-      process.env.YOODESK_VIEWER_FAULT === 'turn'
+      process.env.VIEWER_TEST_BUSINESS_FIRST === '1' &&
+      process.env.VIEWER_TEST_FAULT === 'turn'
     ) {
       assert.ok(['turn', 'websocket'].includes(state.path));
       assert.ok(state.state.attempts.some((attempt) => attempt.path === 'turn'));
@@ -365,16 +366,16 @@ try {
       assert.equal(state.state.pair.local, 'relay');
       assert.equal(state.state.pair.remote, 'relay');
     }
-    if (process.env.YOODESK_VIEWER_FAULT === 'all')
+    if (process.env.VIEWER_TEST_FAULT === 'all')
       assert.deepEqual(
         state.state.attempts.map((x) => x.path),
         ['stun', 'turn', 'websocket'],
       );
     assert.equal(errors.length, 0, errors.join('; '));
     assert.ok(await page.locator('#login').isHidden());
-    if (process.env.YOODESK_VIEWER_BULK === '1') {
+    if (process.env.VIEWER_TEST_BULK === '1') {
       // 静态参考走原资源通道，大响应走 SDK；逐字节摘要核对，隔离媒体编码与传输。
-      const path = '/yoodesk/webclient/assets/ssh.js';
+      const path = `/${productID}/webclient/assets/ssh.js`;
       const reference = await ctx.request.get(new URL(path, url).href);
       assert.equal(reference.status(), 200);
       const body = await reference.body();
@@ -449,7 +450,7 @@ try {
         { timeout: 10000 },
       );
     let secondWindow;
-    if (process.env.YOODESK_VIEWER_SECOND_WINDOW === '1') {
+    if (process.env.VIEWER_TEST_SECOND_WINDOW === '1') {
       secondWindow = await ctx.newPage();
       const response = await secondWindow.goto(url.href);
       assert.equal(response.status(), 200);
@@ -466,7 +467,7 @@ try {
         { timeout: 30000 },
       );
     }
-    const hold = Number(process.env.YOODESK_VIEWER_HOLD_MS || 0);
+    const hold = Number(process.env.VIEWER_TEST_HOLD_MS || 0);
     assert.ok(Number.isInteger(hold) && hold >= 0 && hold <= 60000);
     if (hold) {
       await page.waitForTimeout(hold);
@@ -503,7 +504,7 @@ try {
     if (secondWindow) {
       assert.equal(await page.locator('html').getAttribute('data-transport-state'), 'connected');
       await secondWindow.evaluate(() =>
-        window.__yoodeskTransportReady.then((transport) => transport.close()),
+        window[`${document.documentElement.dataset.productId}-transport-ready`].then((transport) => transport.close()),
       );
       await secondWindow.close();
       console.log(
@@ -514,7 +515,7 @@ try {
       JSON.stringify({ protocol, ...state, authenticated: true, realDesk: protocol === 'desk' }),
     );
     await page.evaluate(() =>
-      window.__yoodeskTransportReady.then((transport) => transport.close()),
+      window[`${document.documentElement.dataset.productId}-transport-ready`].then((transport) => transport.close()),
     );
     await ctx.close();
   }

@@ -1,4 +1,5 @@
 // Ubuntu SSH 主机运行：真实 X11 VNC、SSH PTY 与同连接 SFTP；不操作开发机桌面。
+import { productID } from './product-id.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile, readdir, symlink, rm } from 'node:fs/promises';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -20,7 +21,7 @@ const browser = await chromium.launch({
 });
 const errors = [],
   report = {};
-const directory = `yoodesk-protocol-browser-${Date.now()}`;
+const directory = `${productID}-protocol-browser-${Date.now()}`;
 const context = await browser.newContext({
   viewport: { width: 1440, height: 900 },
   permissions: ['clipboard-read', 'clipboard-write'],
@@ -97,7 +98,7 @@ page.on('console', (msg) => {
 });
 async function login(cap) {
   await page.goto(
-    `${config.public_origin}/yoodesk/webclient/${cap}/${cap === 'ssh' ? '' : '?viewer=1'}`,
+    `${config.public_origin}/${productID}/webclient/${cap}/${cap === 'ssh' ? '' : '?viewer=1'}`,
   );
   if (await page.locator('#credential').isVisible()) {
     await page.fill('#credential', key);
@@ -123,7 +124,7 @@ async function authenticate() {
 async function api(path, method = 'GET', body = null, extraHeaders = {}) {
   return page.evaluate(
     async ({ path, method, body, extraHeaders }) => {
-      const access = await (await fetch('/yoodesk/webclient/access/v2/session/')).json();
+      const access = await (await fetch(`/${document.documentElement.dataset.productId}/webclient/access/v2/session/`)).json();
       const response = await fetch(path, {
         method,
         headers: {
@@ -144,7 +145,7 @@ async function api(path, method = 'GET', body = null, extraHeaders = {}) {
 }
 async function forceReconnect(cap) {
   const old = cap === 'vnc' ? latestVNC : latestSSH;
-  await api(`/yoodesk/webclient/${cap}/api/v2/sessions/${old.business_session_id}/`, 'DELETE');
+  await api(`/${productID}/webclient/${cap}/api/v2/sessions/${old.business_session_id}/`, 'DELETE');
   for (let n = 0; n < 200; n++) {
     const current = cap === 'vnc' ? latestVNC : latestSSH;
     if (current.business_session_id !== old.business_session_id) break;
@@ -269,10 +270,10 @@ try {
     .click();
   await authenticate();
   await page.locator('.terminal-pane:not([hidden]) .xterm-helper-textarea').focus();
-  await page.keyboard.type("printf '\\x59\\x4f\\x4f\\x44\\x45\\x53\\x4b_SSH_OK\\n'");
+  await page.keyboard.type("printf '\\x52\\x45\\x4d\\x4f\\x54\\x45_SSH_OK\\n'");
   await page.keyboard.press('Enter');
   await page.waitForFunction(() =>
-    document.querySelector('#terminals').textContent.includes('YOODESK_SSH_OK'),
+    document.querySelector('#terminals').textContent.includes('REMOTE_SSH_OK'),
   );
   report.sshTerminal = true;
   await page.keyboard.insertText("printf '中文终端测试\\n'");
@@ -343,7 +344,7 @@ try {
   await page.click('#file-action-form button[type=submit]');
   await page.getByRole('button', { name: 'renamed.bin', exact: true }).waitFor();
   report.rename = true;
-  const sftpBase = `/yoodesk/webclient/ssh/api/v2/sessions/${latestSSH.business_session_id}/`;
+  const sftpBase = `/${productID}/webclient/ssh/api/v2/sessions/${latestSSH.business_session_id}/`;
   await symlink('/etc', `/home/coder/${directory}/outside`);
   assert.equal(
     (await api(`${sftpBase}entries/?path=${encodeURIComponent(`${directory}/outside`)}`)).status,

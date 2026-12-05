@@ -1,5 +1,5 @@
 // 共用远端音频输出：扬声器静音不影响录制，录制轨道在重连期间保持不变。
-window.createYooDeskAudioOutput = function ({
+window[`${document.documentElement.dataset.productId}-audio-output`] = function ({
   button,
   report,
   onNeeded = () => {},
@@ -97,10 +97,10 @@ window.createYooDeskAudioOutput = function ({
       report(error.message);
     }
   };
-  document.addEventListener("yoodesk-audio-capability", (event) => {
+  document.addEventListener(`${document.documentElement.dataset.productId}-audio-capability`, (event) => {
     event.detail.available = !button.hidden && !button.disabled;
   });
-  document.addEventListener("yoodesk-recording-audio", (event) => {
+  document.addEventListener(`${document.documentElement.dataset.productId}-recording-audio`, (event) => {
     if (button.hidden || button.disabled) return;
     ensure();
     recordings++;

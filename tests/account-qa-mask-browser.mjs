@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { accountScreenshot, accountFormAction } from './account-qa-helpers.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'gateway-qa-mask-'));
-const executablePath = process.env.YOODESK_QA_BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : undefined);
+const executablePath = process.env.REMOTE_ACCESS_QA_BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : undefined);
 let browser;
 try {
   browser = await chromium.launch({ executablePath, headless: true });

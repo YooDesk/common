@@ -49,7 +49,7 @@ try {
   await page.locator('#credential').fill(config.password);
   await page.locator('#login-form button[type=submit]').click();
   report.phase = 'real_frame';
-  await page.waitForFunction(() => window.__yoodeskDesk?.decodedFrames > 1, null, {
+  await page.waitForFunction(() => window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames > 1, null, {
     timeout: 35000,
   });
   const state = await page.evaluate(() => {
@@ -59,7 +59,7 @@ try {
     for (let i = 0; i < pixels.length; i += 4 * 97)
       if (pixels[i] || pixels[i + 1] || pixels[i + 2]) colored++;
     return {
-      decoded: window.__yoodeskDesk.decodedFrames,
+      decoded: window[document.documentElement.dataset.productId + '-desk-diagnostics'].decodedFrames,
       canvas: { width: canvas.width, height: canvas.height, non_black_samples: colored },
       status: document.getElementById('status').dataset.state,
     };

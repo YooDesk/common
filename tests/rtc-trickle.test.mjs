@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { connectRTC } from '../packages/transport/rtc.js';
@@ -41,7 +42,7 @@ test('RTC sends the offer and trickles a candidate before gathering or the answe
   const pending = connectRTC({
     context: {
       origin: 'https://device.example',
-      pathPrefix: '/yoodesk/webclient/',
+      pathPrefix: `/${defaultProductID}/webclient/`,
       sessionID: 'id',
       generation: '1',
       capability: 'ssh',

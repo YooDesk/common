@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,10 +38,63 @@ class Product:
         result.directory_name = re.sub(r'[\\/:*?"<>|]', '-', result.name)
         return result
 
-    def binary(self, component):
-        if component != 'connector':
-            raise ValueError('Only Connector is an Android child executable')
-        return 'connector-http'
+    def verify_windows_binary(self, binary):
+        command = (
+            '[Console]::OutputEncoding = [Text.Encoding]::UTF8; '
+            '[Diagnostics.FileVersionInfo]::GetVersionInfo($env:BRAND_CHECK_BINARY) | '
+            'Select-Object ProductName,CompanyName,InternalName | ConvertTo-Json -Compress'
+        )
+        binary = Path(binary).resolve()
+        actual = json.loads(subprocess.check_output(
+            ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command],
+            env=dict(os.environ, BRAND_CHECK_BINARY=str(binary))).decode('utf-8'))
+        expected = {'ProductName': self.name, 'CompanyName': self.publisher, 'InternalName': self.id}
+        if actual != expected:
+            raise ValueError(f'{binary.name}: embedded Windows product metadata does not match the build brand')
+
+    def verify_executable_identity(self, binary):
+        identity = f'\0executable:{self.id}\0{self.name}\0'.encode('utf-8')
+        if identity not in Path(binary).read_bytes():
+            raise ValueError(f'{Path(binary).name}: embedded executable identity does not match the build brand')
+
+    def verify_plugin_identity(self, binary):
+        identity = f'\0product:{self.id}\0{self.name}\0'.encode('utf-8')
+        if identity not in Path(binary).read_bytes():
+            raise ValueError(f'{Path(binary).name}: embedded plugin identity does not match the build brand')
+
+    def verify_wasm_identity(self, data):
+        def read_size(offset, limit):
+            value = 0
+            for shift in range(0, 35, 7):
+                if offset >= limit:
+                    break
+                byte = data[offset]
+                offset += 1
+                value |= (byte & 127) << shift
+                if byte < 128 and value <= 0xffffffff:
+                    return value, offset
+            raise ValueError('Invalid WebAssembly section length')
+
+        if not data.startswith(b'\0asm\x01\0\0\0'):
+            raise ValueError('Invalid WebAssembly header')
+        offset = 8
+        identities = []
+        while offset < len(data):
+            section_id = data[offset]
+            length, offset = read_size(offset + 1, len(data))
+            end = offset + length
+            if end > len(data):
+                raise ValueError('Invalid WebAssembly section length')
+            if section_id == 0:
+                name_length, start = read_size(offset, end)
+                name_end = start + name_length
+                if name_end > end:
+                    raise ValueError('Invalid WebAssembly custom section name')
+                if data[start:name_end] == b'product-identity':
+                    identities.append(json.loads(data[name_end:end]))
+            offset = end
+        if identities != [{'product_id': self.id, 'display_name': self.name}]:
+            raise ValueError('Embedded WebAssembly identity does not match the build brand')
 
     def inputs(self):
         return {'definition': hashlib.sha256(self.file.read_bytes()).hexdigest(),

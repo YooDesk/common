@@ -1,4 +1,5 @@
 // 普通Chromium经正式TURN授权/信令/SDK访问Rust业务；仅输出候选类型和完整性指标。
+import { productID } from './product-id.mjs';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { turnRendererJob, installTurnCleanup } from './turn-fixture-lifecycle.mjs';
@@ -14,8 +15,8 @@ const started = Date.now();
 try {
   const job = JSON.parse(await readFile(process.argv[2], 'utf8'));
   browser = await chromium.launch({
-    ...(process.env.YOODESK_QA_BROWSER
-      ? { executablePath: process.env.YOODESK_QA_BROWSER }
+    ...(process.env.REMOTE_ACCESS_QA_BROWSER
+      ? { executablePath: process.env.REMOTE_ACCESS_QA_BROWSER }
       : { channel: 'chromium' }),
     headless: true,
     args: [`--ignore-certificate-errors-spki-list=${job.spki}`],
@@ -99,7 +100,7 @@ try {
   });
   await context.addCookies([
     {
-      name: '__Host-yoodesk_account_session',
+      name: `__Host-${productID}_account_session`,
       value: job.token,
       url: job.origin,
       httpOnly: true,
@@ -107,7 +108,7 @@ try {
       sameSite: 'Strict',
     },
     {
-      name: '__Host-yoodesk_account_csrf',
+      name: `__Host-${productID}_account_csrf`,
       value: job.csrf,
       url: job.origin,
       secure: true,
@@ -151,15 +152,15 @@ try {
   if (job.product_process) {
     // Keep the real HTTPS response's local address space; a synthetic
     // Playwright document is classified as public by Chromium.
-    await page.goto(`${job.origin}/yoodesk/test/turn/`);
+    await page.goto(`${job.origin}/${productID}/test/turn/`);
     await page.evaluate(await readFile(new URL('../dist/sdk.js', import.meta.url), 'utf8'));
   } else {
-    await page.goto(`${job.origin}/yoodesk/test/turn/`);
+    await page.goto(`${job.origin}/${productID}/test/turn/`);
   }
   phase = 'turn-business';
   const result = await page.evaluate(
-    async ({ initial, csrf, backend, download_sha256, turn_ip, business_first }) => {
-      const sdk = window.YooDeskTransport;
+    async ({ productID, initial, csrf, backend, download_sha256, turn_ip, business_first }) => {
+      const sdk = window[`${productID}-transport-sdk`];
       let session, active, signal, control, link, socket, stopMaintenance, maintenance;
       let succeeded = false;
       try {
@@ -190,7 +191,7 @@ try {
         await window.turnPhase('negotiate');
         session = await sdk.negotiateSession({
           origin: location.origin,
-          productID: 'yoodesk',
+          productID,
           session: initial,
           path: 'turn',
           csrfToken: csrf,
@@ -243,7 +244,7 @@ try {
           grant: session.grant,
           context: {
             origin: location.origin,
-            pathPrefix: '/yoodesk/webclient/http/',
+            pathPrefix: `/${productID}/webclient/http/`,
             sessionID: session.session_id,
             generation: session.negotiation_generation,
             capability: session.capability,
@@ -276,7 +277,7 @@ try {
         stopMaintenance = new AbortController();
         maintenance = sdk.maintainSessionLease({
           origin: location.origin,
-          productID: 'yoodesk',
+          productID,
           session,
           csrfToken: csrf,
           control,
@@ -323,10 +324,10 @@ try {
           throw new Error('stream opening backpressure isolation failed');
         // 后续完整业务证明跳过未写出的stream ID后，实际Rust对端仍可正常接收新流。
         await window.turnPhase('small-http');
-        const small = await link.http.request('/yoodesk/webclient/http/small');
+        const small = await link.http.request(`/${productID}/webclient/http/small`);
         if ((await small.text()) !== 'native backend') throw new Error('small HTTP integrity');
         await window.turnPhase('download');
-        const response = await link.http.request('/yoodesk/webclient/http/payload', {
+        const response = await link.http.request(`/${productID}/webclient/http/payload`, {
           headers: { Authorization: 'Bearer isolated-browser-only' },
         });
         const chunks = [];
@@ -362,7 +363,7 @@ try {
         const interact = async () => {
           const started = performance.now();
           const body = await deadline(
-            link.http.request('/yoodesk/webclient/http/small').then((response) => response.text()),
+            link.http.request(`/${productID}/webclient/http/small`).then((response) => response.text()),
             8000,
             'interactive request pending',
           );
@@ -370,7 +371,7 @@ try {
           interactions.push(Math.round(performance.now() - started));
         };
         await window.turnPhase('upload');
-        const uploading = link.http.request('/yoodesk/webclient/http/upload', {
+        const uploading = link.http.request(`/${productID}/webclient/http/upload`, {
           method: 'POST',
           body: upload,
         });
@@ -390,7 +391,7 @@ try {
         await window.turnPhase('business-ws');
         await window.turnPhase('business-ws-open');
         socket = link.openSocket(
-          `${location.origin.replace('https:', 'wss:')}/yoodesk/webclient/http/ws`,
+          `${location.origin.replace('https:', 'wss:')}/${productID}/webclient/http/ws`,
         );
         window.turnEchoSocket = socket;
         socket.binaryType = 'arraybuffer';
@@ -475,7 +476,7 @@ try {
         if (succeeded && cleanup.failed.length) throw new Error('TURN fixture cleanup incomplete');
       }
     },
-    turnRendererJob(job),
+    { ...turnRendererJob(job), productID },
   );
   if (blocked !== 1) throw new Error('backend network prohibition was not exercised');
   console.log(JSON.stringify(result));

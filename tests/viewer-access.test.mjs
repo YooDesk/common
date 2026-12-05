@@ -1,3 +1,4 @@
+import { productID as defaultProductID } from './product-id.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -46,7 +47,7 @@ function harness(parentTransport) {
     AbortSignal,
     crypto: { randomUUID: () => `request-${++next}` },
     document: {
-      documentElement: { dataset: { productId: 'yoodesk', capability: 'vnc' } },
+      documentElement: { dataset: { productId: defaultProductID, capability: 'vnc' } },
       body: { classList: { add() {}, remove() {} } },
       getElementById(id) {
         if (!elements.has(id))
@@ -74,7 +75,7 @@ function harness(parentTransport) {
     location: {
       hash: '',
       search: '',
-      pathname: '/yoodesk/webclient/vnc/',
+      pathname: `/${defaultProductID}/webclient/vnc/`,
       origin: 'https://viewer.example',
       reload() {},
     },
@@ -131,7 +132,7 @@ function harness(parentTransport) {
     context.location.search = '?gateway=1&viewer=1';
     context.window.parent = {
       location: context.location,
-      __yoodeskTransportReady: parentTransport,
+      [`${context.document.documentElement.dataset.productId}-transport-ready`]: parentTransport,
     };
   }
   vm.runInContext(source, context);
@@ -192,7 +193,7 @@ test('open viewer renews beyond one hour and writes use rotated CSRF across tabs
   h.rotateElsewhere();
   await Promise.all([
     h.api.request('/business/', { method: 'POST', body: {} }),
-    h.api.request('/yoodesk/webclient/access/v2/session/renew/', { method: 'POST' }),
+    h.api.request(`/${defaultProductID}/webclient/access/v2/session/renew/`, { method: 'POST' }),
   ]);
   assert.equal(h.writes, 1);
 });
@@ -369,7 +370,7 @@ test('the original instance header protects a request whose Cookie changes after
 test('an embedded viewer reuses the parent transport and still checks its access session', async () => {
   let attached = 0;
   const transport = {
-    productID: 'yoodesk',
+    productID: defaultProductID,
     origin: 'https://viewer.example',
     state: { path: 'turn' },
     attach() { attached++; },
@@ -390,7 +391,7 @@ test('an embedded viewer reuses the parent transport and still checks its access
 test('an embedded viewer rejects a parent transport for another identity', async () => {
   for (const identity of [
     { productID: 'other', origin: 'https://viewer.example' },
-    { productID: 'yoodesk', origin: 'https://other.example' },
+    { productID: defaultProductID, origin: 'https://other.example' },
   ]) {
     const fixture = harness(Promise.resolve({
       ...identity,

@@ -60,7 +60,7 @@ fn default_enable_drm() -> bool {
 
 /// 固定本机管理入口；测试可显式使用回环随机端口。
 fn default_loopback_bind() -> String {
-    "127.0.0.1:30445".into()
+    concat!("127.0.0.1:", env!("PRODUCT_LOOPBACK_PORT")).into()
 }
 
 fn default_bitrate() -> u32 {
@@ -231,7 +231,7 @@ pub(crate) mod tests {
 
     #[test]
     fn access_key_file_accepts_six_characters_and_rejects_shorter_or_whitespace() {
-        let path = std::env::temp_dir().join(format!("yoodesk-key-{}", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("access-key-test-{}", uuid::Uuid::new_v4()));
         let mut config = test_config();
         config.access_key_file = path.to_string_lossy().into_owned();
         std::fs::write(&path, "abc123\n").unwrap();
@@ -249,7 +249,7 @@ pub(crate) mod tests {
             targets: vec![],
             enable_drm: true,
             loopback_bind: "127.0.0.1:0".into(),
-            product_id: "yoodesk".into(),
+            product_id: env!("PRODUCT_ID").into(),
             public_origin: "https://127.0.0.1:30443".into(),
             bind: "127.0.0.1:30443".into(),
             certificate: "cert.pem".into(),
@@ -283,7 +283,7 @@ pub(crate) mod tests {
     #[test]
     fn invalid_product_id_rejected() {
         let mut config = test_config();
-        for value in ["", "YooDesk", "1abc", "-abc", "a_b", &"a".repeat(33)] {
+        for value in ["", "ExampleProduct", "1abc", "-abc", "a_b", &"a".repeat(33)] {
             config.product_id = value.to_string();
             assert!(config.validate().is_err(), "accepted {value:?}");
         }
@@ -300,7 +300,7 @@ pub(crate) mod tests {
 
     #[test]
     fn unknown_fields_rejected_by_strict_parse() {
-        let raw = br#"{"product_id":"yoodesk"}"#;
+        let raw = concat!(r#"{"product_id":""#, env!("PRODUCT_ID"), r#""}"#).as_bytes();
         let value = crate::json::parse_json_strict(raw).unwrap();
         assert!(serde_json::from_value::<Config>(value).is_err());
     }
@@ -321,18 +321,18 @@ mod path_tests {
         let mut config = tests::test_config();
         config.certificate = "certs/local.crt".into();
         config.private_key = "/abs/local.key".into();
-        config.resolve_paths(Path::new("E:/YooDesk/web-service/configs/local.json"));
+        config.resolve_paths(Path::new("E:/example/web-service/configs/local.json"));
         // 用 `Path` 比较而不是字符串，避免 Windows 反斜杠与正斜杠混用导致误报。
         assert_eq!(
             Path::new(&config.certificate),
-            Path::new("E:/YooDesk/web-service/configs/certs/local.crt")
+            Path::new("E:/example/web-service/configs/certs/local.crt")
         );
         // 绝对路径保持不变（Windows 上 `/abs/local.key` 会带盘符，按绝对性判断）。
         assert!(Path::new(&config.private_key).is_absolute());
         assert!(config.private_key.ends_with("local.key"));
         assert_eq!(
             Path::new(&config.access_key_file),
-            Path::new("E:/YooDesk/web-service/configs/access.key")
+            Path::new("E:/example/web-service/configs/access.key")
         );
     }
 

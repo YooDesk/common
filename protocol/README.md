@@ -33,7 +33,7 @@ Edge支持账号Origin HTTPS直达，以及既有19443 mTLS控制连接。auto�
 Edge不发送新操作，避免旧Schema拒绝导致共享控制连接受损。公钥继续从原info响应取得。
 桌面授权网页位于 `/{product_id}/connector-account/` 的独立路径与 Cookie 命名空间，
 不与 Edge 的普通浏览器登录态混用；登录返回 DTO 不变，仅 authorization_url 指向此入口。
-Connector 的 HTTPS 接入 origin 与受信 `YOODESK_ACCOUNT_ISSUER` 分开：前者始终为 Edge，
+Connector 的 HTTPS 接入 origin 与受信 `{product_env}_ACCOUNT_ISSUER` 分开（`product_env` 为编译时产品 ID，连字符替换为下划线）：前者始终为 Edge，
 后者用于 Global JWT 验签和既有 DPoP htu，不改签名校验规则。
 废弃 `edge.global_account_url`；配置只保留原 `cluster.controller_url`，无需第二端口。
 新增操作仅在Gateway两端使用，Go/Python共享6个正反向量；候选锁仅更新该Schema、向量及设计文档摘要。
@@ -42,6 +42,8 @@ Connector 的 HTTPS 接入 origin 与受信 `YOODESK_ACCOUNT_ISSUER` 分开：�
 定义新增的 Connector/WebService 本机设置适配。它不修改远程控制 wire、
 Gateway grant 或原业务认证；旧 WebService 没有该适配时明确显示不可管理，
 不能伪造保存成功。设置不返回访问密码，协议总开关保留单项选择。
+本机管理请求使用 `X-{product_id}-Local-Management`，能力探测使用 `X-{product_id}-Connector`。
+未发布的 v2 候选不保留旧固定头名；Connector 与 WebService 须同品牌、配套更新。
 
 `gateway-runtime-inventory-v2.openapi.json` 新增 Global 平台管理员的只读 TURN 池与节点状态查询；`vectors-v2/runtime-inventory.json` 区分配置、监听租约与当前代次探测，并禁止内部端点等额外字段。原 HTTP、节点及 Connector 协议不变。
 

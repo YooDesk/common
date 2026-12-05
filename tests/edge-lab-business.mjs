@@ -1,4 +1,5 @@
-// 已部署YooDesk业务矩阵：实际页面、受授权链路及协议数据，不访问目标LAN HTTP入口。
+// 已部署业务矩阵：实际页面、受授权链路及协议数据，不访问目标LAN HTTP入口。
+import { productID } from './product-id.mjs';
 import { readFileSync, appendFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { createHash, randomUUID } from 'node:crypto';
@@ -6,6 +7,7 @@ import { waitForViewerTransport } from './edge-lab-transport-ready.mjs';
 import { installBusinessHTTPTrace } from './edge-lab-business-http.mjs';
 
 const config = JSON.parse(readFileSync(0, 'utf8'));
+const sessionPrefix = `/${productID}/api/v2/sessions/`;
 const results = [];
 // 容量模式在全部业务完成握手后统一保持；任一失败不能被其他成功会话掩盖。
 let prepared = 0;
@@ -52,10 +54,10 @@ async function cursorSample(frame) {
     return {
       width: canvas.width,
       height: canvas.height,
-      messages: window.__yoodeskDesk?.cursorPositionMessages || 0,
-      position: window.__yoodeskDesk?.lastCursorPosition || null,
-      read_only: window.__yoodeskDesk?.readOnly,
-      mode_pending: window.__yoodeskDesk?.modePending,
+      messages: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.cursorPositionMessages || 0,
+      position: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.lastCursorPosition || null,
+      read_only: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.readOnly,
+      mode_pending: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.modePending,
     };
   });
 }
@@ -269,8 +271,8 @@ try {
     const authorizationRequests = new WeakMap();
     const authorizationEndpoint = (request) => {
       const path = new URL(request.url()).pathname;
-      if (path === '/yoodesk/transport/session/') return 'session';
-      if (path === '/yoodesk/transport/keepalive/') return 'keepalive';
+      if (path === `/${productID}/transport/session/`) return 'session';
+      if (path === `/${productID}/transport/keepalive/`) return 'keepalive';
       return undefined;
     };
     page.on('request', (request) => {
@@ -289,9 +291,10 @@ try {
     page.on('response', (response) => {
       const request = response.request();
       const endpoint = authorizationEndpoint(request);
-      const grantUpdate = /^\/yoodesk\/api\/v2\/sessions\/[^/]+\/(negotiate|renew)\/$/.exec(
-        new URL(request.url()).pathname,
-      )?.[1];
+      const path = new URL(request.url()).pathname;
+      const grantUpdate = path.startsWith(sessionPrefix)
+        ? /^[^/]+\/(negotiate|renew)\/$/.exec(path.slice(sessionPrefix.length))?.[1]
+        : undefined;
       const grantSource =
         endpoint === 'session' && response.status() === 201 ? 'initial' : grantUpdate;
       if (grantSource && request.method() === 'POST' && response.ok()) {
@@ -422,7 +425,7 @@ try {
         if (!(await rdpEstablished)) throw new Error('RDP_prerequisite_failed');
       }
       const url = new URL(
-        '/yoodesk/webclient/' + item.protocol + '/',
+        `/${productID}/webclient/${item.protocol}/`,
         config.origins[item.ingress],
       );
       url.search = new URLSearchParams({
@@ -478,7 +481,7 @@ try {
           await view.locator('#hosts .host-connect').first().waitFor();
           const automatic = await view.evaluate(
             () =>
-              new URLSearchParams(window.__yoodeskViewer?.query ?? location.search).get(
+              new URLSearchParams(window[`${document.documentElement.dataset.productId}-viewer`]?.query ?? location.search).get(
                 'gateway',
               ) === '1' && document.querySelectorAll('#hosts .host-connect').length === 1,
           );
@@ -520,7 +523,7 @@ try {
               });
             return state === 'active';
           });
-          const marker = 'YOODESK_' + randomUUID().replaceAll('-', '');
+          const marker = `${productID}_` + randomUUID().replaceAll('-', '');
           const encoded = [...Buffer.from(marker + '\n')]
             .map((v) => '\\x' + v.toString(16).padStart(2, '0'))
             .join('');
@@ -563,7 +566,7 @@ try {
             const canvas = document.querySelector(selector);
             if (!canvas?.width || document.querySelector('#status').dataset.state !== 'active')
               return false;
-            if (protocol === 'desk' && window.__yoodeskDesk?.decodedFrames < 2) return false;
+            if (protocol === 'desk' && window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames < 2) return false;
             const bytes = canvas
               .getContext('2d')
               .getImageData(0, 0, canvas.width, canvas.height).data;
@@ -636,8 +639,8 @@ try {
         while (Date.now() < until) {
           const state = await view.evaluate(async () => ({
             business: document.querySelector('#status')?.dataset.state,
-            transport: (await window.__yoodeskTransportReady).state,
-            decoded: window.__yoodeskDesk?.decodedFrames,
+            transport: (await window[`${document.documentElement.dataset.productId}-transport-ready`]).state,
+            decoded: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.decodedFrames,
             transportLive: document.documentElement.dataset.transportState,
             businessSocketCloses: window.__labBusinessCloses.length,
           }));
@@ -761,8 +764,8 @@ try {
             message: document.querySelector('#message')?.textContent,
             login_error: document.querySelector('#login-error')?.textContent,
             login_hidden: document.querySelector('#login')?.hidden,
-            desk_reconnect_reason: window.__yoodeskDesk?.lastReconnectReason,
-            desk_reconnect_pong_age_ms: window.__yoodeskDesk?.lastReconnectPongAgeMs,
+            desk_reconnect_reason: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.lastReconnectReason,
+            desk_reconnect_pong_age_ms: window[document.documentElement.dataset.productId + '-desk-diagnostics']?.lastReconnectPongAgeMs,
             desk_socket_closes: window.__labBusinessCloses,
             terminal_events: window.__labTerminalEvents,
             terminal_output_flags: window.__labTerminalOutputFlags,

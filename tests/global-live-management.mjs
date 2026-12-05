@@ -1,13 +1,16 @@
 // 真实 Global 管理台验收。凭据位于用户目录；配置测试必须恢复原值。
+import { productDirectoryName } from './product-id.mjs';
+import { liveOrigin } from './live-origin.mjs';
+import { productID, productName } from './product-id.mjs';
 import { chromium } from 'playwright';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 
-const origin = process.env.YOODESK_GLOBAL_ORIGIN || 'https://yoodesk.leagsoft.com';
-const base = `${origin}/yoodesk/`;
+const origin = liveOrigin(process.env.GLOBAL_ORIGIN, 'GLOBAL_ORIGIN');
+const base = `${origin}/${productID}/`;
 const credentialFile =
-  process.env.YOODESK_GLOBAL_ADMIN_CREDENTIALS_FILE ||
-  join(process.env.LOCALAPPDATA, 'YooDesk', 'credentials', 'global-admin.json');
+  process.env.GLOBAL_ADMIN_CREDENTIALS_FILE ||
+  join(process.env.LOCALAPPDATA, productDirectoryName, 'credentials', 'global-admin.json');
 const output = resolve('../artifacts/global-live-management');
 const report = { checks: [], skipped: [], cleanup: [], passed: false };
 let browser;
@@ -76,7 +79,7 @@ try {
     );
   }
   await page.getByRole('tab', { name: '用户列表', exact: true }).click();
-  await page.getByLabel('搜索列表', { exact: true }).fill('yoodesk-qa-no-match-20261102');
+  await page.getByLabel('搜索列表', { exact: true }).fill(`${productID}-qa-no-match-20261102`);
   const [search] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/console/users?') && r.request().method() === 'GET',
@@ -97,12 +100,12 @@ try {
   let settingsTouched = false;
   try {
     settingsTouched = true;
-    await page.locator('#smtp_from_name').fill('YooDesk QA');
+    await page.locator('#smtp_from_name').fill(`${productName} QA`);
     await saveSettings();
     await settingsPage();
     check(
       'settings_persist_after_reload',
-      (await page.locator('#smtp_from_name').inputValue()) === 'YooDesk QA',
+      (await page.locator('#smtp_from_name').inputValue()) === `${productName} QA`,
     );
     await capture('settings');
   } finally {
