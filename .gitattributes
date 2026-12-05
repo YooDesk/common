@@ -5,3 +5,5 @@
 *.ico binary
 *.icns binary
 *.der binary
+protocol/** -text
+protocol/rustdesk/** -whitespace
