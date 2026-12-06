@@ -12,7 +12,7 @@ test('a buffered H264 decoder can warm up while a stalled decoder stays bounded'
   let decoded = 0, refreshes = 0;
   const state = {stats: {bytes: 0}, waitingKey: true, submitted: new Map()};
   const context = vm.createContext({
-    state, performance, canvas: {width: 2560, height: 1440},
+    state, performance, productId: 'test-product', canvas: {width: 2560, height: 1440},
     window: {EncodedVideoChunk: class {constructor(init) {Object.assign(this, init);}}},
     extensions: {consume() {}}, fields: {}, say() {},
     decodeMessageFields: pts => ({video: {pts, key: pts === 1, data: new Uint8Array(1)}}),
