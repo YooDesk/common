@@ -105,7 +105,7 @@ async function snapshot(path) {
 async function isolatedFrontend(root) {
   const isolated = join(root, 'frontend');
   await mkdir(isolated);
-  for (const name of ['build.mjs', 'build-licenses.mjs', 'package.json', 'packages'])
+  for (const name of ['build.mjs', 'build-licenses.mjs', 'package.json', 'product.json', 'packages'])
     await cp(join(frontend, name), join(isolated, name), { recursive: true });
   await symlink(join(frontend, 'node_modules'), join(isolated, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   await mkdir(join(isolated, 'viewerui'), { recursive: true });
