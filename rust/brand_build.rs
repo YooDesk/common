@@ -52,16 +52,22 @@ pub fn configure(root: &std::path::Path) -> std::path::PathBuf {
     assert!(name.chars().count() <= 80, "display_name过长");
     let publisher = field("publisher");
     let version = field("version");
-    let ports = brand["host_ports"].as_object().expect("Missing product host_ports");
+    let ports = brand["host_ports"]
+        .as_object()
+        .expect("Missing product host_ports");
     assert_eq!(ports.len(), 3, "Expected exactly three product host ports");
     let port = |name: &str| {
-        ports.get(name).and_then(serde_json::Value::as_u64)
+        ports
+            .get(name)
+            .and_then(serde_json::Value::as_u64)
             .filter(|value| (1024..=65535).contains(value))
             .unwrap_or_else(|| panic!("Invalid product host port: {name}"))
     };
     let [https, loopback, connector] = [port("https"), port("loopback"), port("connector")];
-    assert!(https != loopback && https != connector && loopback != connector,
-            "Product host ports must be distinct");
+    assert!(
+        https != loopback && https != connector && loopback != connector,
+        "Product host ports must be distinct"
+    );
     let directory = file
         .parent()
         .expect("品牌目录")
@@ -96,10 +102,16 @@ pub fn configure(root: &std::path::Path) -> std::path::PathBuf {
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
     fs::write(out.join("product-id"), id).expect("Write compiled product ID");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        fs::write(out.join("product.rc"), windows_resources(id, name, publisher, version, 1))
-            .expect("Write Windows product resources");
-        fs::write(out.join("product-library.rc"), windows_resources(id, name, publisher, version, 2))
-            .expect("Write Windows library resources");
+        fs::write(
+            out.join("product.rc"),
+            windows_resources(id, name, publisher, version, 1),
+        )
+        .expect("Write Windows product resources");
+        fs::write(
+            out.join("product-library.rc"),
+            windows_resources(id, name, publisher, version, 2),
+        )
+        .expect("Write Windows library resources");
     }
     let output = out.join("product-icon");
     fs::write(&output, bytes).expect("写入品牌图标");
@@ -113,7 +125,13 @@ pub fn configure(root: &std::path::Path) -> std::path::PathBuf {
     icon
 }
 
-fn windows_resources(id: &str, name: &str, publisher: &str, version: &str, file_type: u8) -> Vec<u8> {
+fn windows_resources(
+    id: &str,
+    name: &str,
+    publisher: &str,
+    version: &str,
+    file_type: u8,
+) -> Vec<u8> {
     let quote = |value: &str| value.replace('\\', "\\\\").replace('"', "\"\"");
     let name = quote(name);
     let publisher = quote(publisher);
@@ -177,7 +195,12 @@ pub fn configure_library_resources(root: &std::path::Path, logo: &std::path::Pat
     link_windows_resources(root, logo, "product-library", "rustc-cdylib-link-arg");
 }
 
-fn link_windows_resources(root: &std::path::Path, logo: &std::path::Path, stem: &str, directive: &str) {
+fn link_windows_resources(
+    root: &std::path::Path,
+    logo: &std::path::Path,
+    stem: &str,
+    directive: &str,
+) {
     use std::{env, fs, path::PathBuf, process::Command};
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
