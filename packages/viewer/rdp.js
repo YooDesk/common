@@ -1,15 +1,11 @@
-import { $, base, request, status, message, initAccess, toolbar } from './access.js';
-import { connectionManager } from './connections.js';
+import { keyboardLock, screenshot } from './browser.js';
+import { $, createSession, deleteSession, product, streamAddress, sessionURL, answerChallenge, request, status, message } from './access.js';
 import { textClipboard } from './clipboard.js';
 import { autoReconnect } from './reconnect.js';
-import { hostSidebar } from './hosts.js';
 import { rdpFiles } from './rdp-files.js';
-import { embedded, requestedTarget } from './viewer-bridge.js';
+import { desktopTargets } from './viewer-bridge.js';
 import scanCodes from '../../node_modules/@novnc/novnc/core/input/xtscancodes.js';
-import { viewerTransport, product, capability } from './access.js';
-import { viewerDiagnostics } from './diagnostics.js';
-
-viewerDiagnostics({ ready: viewerTransport, product, capability });
+import './start.js';
 
 let modulePromise = null,
   iron = null,
@@ -177,29 +173,6 @@ function pasteKeys() {
     release();
   }
 }
-const profiles = connectionManager(async (items, saved) => {
-  const old = $('target').value;
-  renderTargets(items);
-  $('target').value =
-    saved?.target_id || (items.some((t) => t.target_id === old) ? old : items[0].target_id);
-  if (!saved && old && !items.some((item) => item.target_id === old)) {
-    await disconnect();
-    $('target').selectedIndex = -1;
-    $('connect').hidden = true;
-    status('连接已删除，请选择主机');
-    return;
-  }
-  if (saved) showCredentials();
-});
-function renderTargets(items) {
-  $('target').replaceChildren(...items.map((t) => new Option(t.label, t.target_id)));
-  // 目标目录尚未到达时禁止无效点击；RTC/TURN下加载完成晚于传输授权。
-  $('connect').disabled = items.length === 0;
-}
-hostSidebar(profiles);
-function currentTarget() {
-  return profiles.items.find((t) => t.target_id === $('target').value);
-}
 function resizeView() {
   const stage = $('stage');
   const scale = fit
@@ -249,31 +222,9 @@ function release() {
   }
   updateLock();
 }
-let lockVersion = 0,
-  lockTail = Promise.resolve();
-function updateLock() {
-  if (!navigator.keyboard?.lock) return;
-  const version = ++lockVersion;
-  lockTail = lockTail.then(async () => {
-    if (version !== lockVersion) return;
-    const wanted =
-      document.fullscreenElement &&
-      controlling() &&
-      document.hasFocus() &&
-      !document.hidden &&
-      $('rdp-viewport').contains(document.activeElement);
-    if (!wanted) {
-      navigator.keyboard.unlock();
-      return;
-    }
-    try {
-      await navigator.keyboard.lock();
-      if (version !== lockVersion) navigator.keyboard.unlock();
-    } catch (error) {
-      message(`键盘锁定未获允许：${error.message}`);
-    }
-  });
-}
+const updateLock = keyboardLock($('rdp-viewport'), controlling, (error) =>
+  message(`键盘锁定未获允许：${error.message}`),
+);
 async function disconnect(automatic = false) {
   clipboardChannelReady = false;
   clipboardChannelUncertain = false;
@@ -314,10 +265,7 @@ async function disconnect(automatic = false) {
   $('disconnect').disabled = true;
   $('connect').hidden = false;
   status('已断开');
-  if (old)
-    await request(`${base}sessions/${old.business_session_id}/`, { method: 'DELETE' }).catch(
-      () => {},
-    );
+  if (old) await deleteSession(old).catch(() => {});
 }
 function showCredentials() {
   const target = currentTarget();
@@ -339,7 +287,7 @@ async function pollChallenges(session, gen) {
   let shown = null;
   while (gen === generation && phase === 'connecting') {
     try {
-      const data = await request(`${base}sessions/${session.business_session_id}/challenges/`);
+      const data = await request(`${sessionURL(session)}challenges/`);
       if (gen !== generation || phase !== 'connecting') return;
       if (data.error) message(data.error);
       if (data.challenge && data.challenge.kind === 'certificate' && shown !== data.challenge.id) {
@@ -371,10 +319,7 @@ async function certificateAnswer(decision) {
     savedCredentials = null;
   }
   try {
-    await request(
-      `${base}sessions/${c.session.business_session_id}/challenges/${c.info.id}/responses/`,
-      { method: 'POST', body: { kind: 'certificate', answer: { decision } } },
-    );
+    await answerChallenge(c.session, c.info.id, 'certificate', { decision });
     if (certificate !== c || c.gen !== generation) return;
     if (decision === 'accept_once') acceptedCertificate = certificateKey(c.info.payload);
     certificate = null;
@@ -438,18 +383,13 @@ async function connect(credentials, automatic = false) {
     });
     iron = await modulePromise;
     if (gen !== generation) return;
-    const created = await request(`${base}sessions/`, {
-      method: 'POST',
-      body: { protocol_version: 2, target_id: target.target_id, options: {}, client_features: [] },
-    });
+    const created = await createSession(target.target_id);
     if (gen !== generation) {
-      await request(`${base}sessions/${created.business_session_id}/`, { method: 'DELETE' });
+      await deleteSession(created);
       return;
     }
     business = created;
     pollChallenges(created, gen);
-    const url = new URL(created.stream_url, window[`${product}-viewer`]?.href ?? location.href);
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const [w, h] = $('resolution').value.split('x').map(Number);
     canvas.width = w;
     canvas.height = h;
@@ -463,7 +403,7 @@ async function connect(credentials, automatic = false) {
         'destination',
         `${target.host.includes(':') ? `[${target.host}]` : target.host}:${target.port}`,
       ],
-      ['proxyAddress', url.href],
+      ['proxyAddress', streamAddress(created.stream_url)],
       ['authToken', 'local-access-v2'],
       ['desktopSize', new iron.DesktopSize(w, h)],
       ['renderCanvas', canvas],
@@ -562,31 +502,22 @@ async function connect(credentials, automatic = false) {
     $('connect').hidden = true;
     ime.focus();
     resizeView();
-    connected
-      .run()
-      .then(() => {
-        if (gen === generation) {
-          phase = 'idle';
-          release();
-          status('RDP 已断开');
-          $('disconnect').disabled = true;
-          $('connect').hidden = false;
-          remote = null;
-          reconnect.retry();
-        }
-      })
-      .catch((error) => {
-        if (gen === generation) {
-          phase = 'failed';
-          release();
-          status('RDP 连接中断', 'failed');
-          message(describe(error));
-          remote = null;
-          $('disconnect').disabled = true;
-          $('connect').hidden = false;
-          reconnect.retry();
-        }
-      })
+    function ended(failed, error) {
+      if (gen !== generation) return;
+      phase = failed ? 'failed' : 'idle';
+      release();
+      if (failed) {
+        status('RDP 连接中断', 'failed');
+        message(describe(error));
+      } else status('RDP 已断开');
+      remote = null;
+      $('disconnect').disabled = true;
+      $('connect').hidden = false;
+      reconnect.retry();
+    }
+    connected.run()
+      .then(() => ended(false))
+      .catch((error) => ended(true, error))
       .finally(() => connected.free());
   } catch (error) {
     credentials.password = '';
@@ -630,8 +561,6 @@ $('target').onchange = async () => {
   await disconnect();
   showCredentials();
 };
-$('connection-new').onclick = () => profiles.open();
-$('connection-edit').onclick = () => profiles.open(currentTarget());
 function flush() {
   inputFrame = 0;
   if (!controlling() || !remote) {
@@ -674,17 +603,14 @@ function input(event) {
   if (!inputFrame) inputFrame = requestAnimationFrame(flush);
 }
 function pointerAt(event) {
-  const r = canvas.getBoundingClientRect();
+  const rect = canvas.getBoundingClientRect();
   return {
-    x: Math.max(
-      0,
-      Math.min(canvas.width - 1, Math.round(((event.clientX - r.left) * canvas.width) / r.width)),
-    ),
-    y: Math.max(
-      0,
-      Math.min(canvas.height - 1, Math.round(((event.clientY - r.top) * canvas.height) / r.height)),
-    ),
+    x: pixel(event.clientX - rect.left, canvas.width, rect.width),
+    y: pixel(event.clientY - rect.top, canvas.height, rect.height),
   };
+}
+function pixel(offset, size, displayed) {
+  return Math.max(0, Math.min(size - 1, Math.round((offset * size) / displayed)));
 }
 canvas.addEventListener('pointermove', (event) => {
   if (!controlling()) return;
@@ -714,22 +640,13 @@ canvas.addEventListener(
     const unit =
       [iron.RotationUnit.Pixel, iron.RotationUnit.Line, iron.RotationUnit.Page][event.deltaMode] ??
       iron.RotationUnit.Pixel;
-    if (event.deltaY)
-      input(
-        iron.DeviceEvent.wheelRotations(
-          true,
-          Math.max(-32767, Math.min(32767, -Math.round(event.deltaY))),
-          unit,
-        ),
-      );
-    if (event.deltaX)
-      input(
-        iron.DeviceEvent.wheelRotations(
-          false,
-          Math.max(-32767, Math.min(32767, -Math.round(event.deltaX))),
-          unit,
-        ),
-      );
+    function rotate(vertical, delta) {
+      if (!delta) return;
+      const amount = Math.max(-32767, Math.min(32767, -Math.round(delta)));
+      input(iron.DeviceEvent.wheelRotations(vertical, amount, unit));
+    }
+    rotate(true, event.deltaY);
+    rotate(false, event.deltaX);
   },
   { passive: false },
 );
@@ -845,18 +762,7 @@ $('resolution').onchange = () => {
   clearTimeout(resizeTimer);
   applyResolution();
 };
-$('screenshot').onclick = () => {
-  if (phase !== 'active') return;
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob),
-      a = document.createElement('a');
-    a.href = url;
-    a.download = `${document.documentElement.dataset.productName || document.documentElement.dataset.productId}-rdp-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-};
+$('screenshot').onclick = () => { if (phase === 'active') screenshot(canvas, 'rdp'); };
 window.addEventListener('blur', release);
 window.addEventListener('focus', () => {
   clipboard.wake();
@@ -874,17 +780,4 @@ window.addEventListener('pagehide', () => {
   generation++;
   if (remote) remote.shutdown();
 });
-toolbar();
-initAccess(async () => {
-  renderTargets(await profiles.refresh());
-  if (embedded && requestedTarget) {
-    if (!profiles.items.some((item) => item.target_id === requestedTarget)) {
-      status('连接不存在或已删除', 'failed');
-      return;
-    }
-    $('target').value = requestedTarget;
-  }
-  $('connection-new').hidden = !profiles.canManage;
-  status('选择目标后点击连接');
-  if (embedded && requestedTarget) showCredentials();
-}, disconnect);
+const currentTarget = desktopTargets(disconnect, showCredentials);

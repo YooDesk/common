@@ -6,6 +6,26 @@ import { connectRTC } from '../packages/transport/rtc.js';
 const context = { sessionID: 'test', capability: 'desk', targetID: 'test', generation: '1',
   origin: 'https://example.com', pathPrefix: `/${defaultProductID}/webclient/test/` };
 
+test('closing a carrier during binding rejects even when its owner never settles', async (testContext) => {
+  const original = globalThis.RTCPeerConnection;
+  const channel = Object.assign(new EventTarget(), { close() {} });
+  globalThis.RTCPeerConnection = class extends EventTarget {
+    createDataChannel() { return channel; }
+    createOffer() { return new Promise(() => {}); }
+    close() {}
+  };
+  testContext.after(() => { globalThis.RTCPeerConnection = original; });
+  const pending = connectRTC({ configuration: {}, context, enableMedia: false,
+    signaling: { onClose: () => () => {}, onCandidate: () => () => {} },
+    acceptCarrier() {
+      channel.dispatchEvent(new Event('close'));
+      return new Promise(() => {});
+    },
+  });
+  channel.dispatchEvent(new Event('open'));
+  await assert.rejects(pending, /closed during binding/);
+});
+
 test('distinguishes stalled signaling from unanswered ICE checks without retaining addresses', async () => {
   const original = globalThis.RTCPeerConnection;
   class Peer extends EventTarget {

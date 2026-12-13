@@ -1,11 +1,9 @@
 //! 与 Gateway/Connector 同名的 TLS 证书校验开关；默认关闭证书校验。
-use rustls::{
-    client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
-    crypto::{verify_tls12_signature, verify_tls13_signature, CryptoProvider},
-    pki_types::{CertificateDer, ServerName, UnixTime},
-    DigitallySignedStruct, SignatureScheme,
-};
+#[path = "../tls_verifier.rs"]
+mod tls_verifier;
+use rustls::client::danger::ServerCertVerifier;
 use std::sync::Arc;
+use tls_verifier::IgnoreCertificateErrors;
 
 /// 显式 true/1 开启；false/0 或缺省关闭，非法配置直接拒绝。
 pub fn verification_enabled() -> Result<bool, String> {
@@ -24,50 +22,6 @@ fn parse(value: Option<&str>) -> Result<bool, String> {
     }
 }
 
-#[derive(Debug)]
-struct IgnoreCertificateErrors(Arc<CryptoProvider>);
-impl ServerCertVerifier for IgnoreCertificateErrors {
-    fn verify_server_cert(
-        &self,
-        _: &CertificateDer<'_>,
-        _: &[CertificateDer<'_>],
-        _: &ServerName<'_>,
-        _: &[u8],
-        _: UnixTime,
-    ) -> Result<ServerCertVerified, rustls::Error> {
-        Ok(ServerCertVerified::assertion())
-    }
-    fn verify_tls12_signature(
-        &self,
-        message: &[u8],
-        cert: &CertificateDer<'_>,
-        signature: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls12_signature(
-            message,
-            cert,
-            signature,
-            &self.0.signature_verification_algorithms,
-        )
-    }
-    fn verify_tls13_signature(
-        &self,
-        message: &[u8],
-        cert: &CertificateDer<'_>,
-        signature: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls13_signature(
-            message,
-            cert,
-            signature,
-            &self.0.signature_verification_algorithms,
-        )
-    }
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.0.signature_verification_algorithms.supported_schemes()
-    }
-}
-
 pub(crate) fn ignore_certificate_errors() -> Arc<dyn ServerCertVerifier> {
     Arc::new(IgnoreCertificateErrors(Arc::new(
         rustls::crypto::ring::default_provider(),
@@ -77,6 +31,7 @@ pub(crate) fn ignore_certificate_errors() -> Arc<dyn ServerCertVerifier> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rustls::pki_types::ServerName;
     #[test]
     fn certificate_policy_is_explicit_and_defaults_to_disabled() {
         assert!(!parse(None).unwrap());

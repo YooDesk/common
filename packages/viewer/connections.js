@@ -1,12 +1,21 @@
 // 已授权管理用户先保存目标，再用id创建业务会话。配置不保存口令或私钥。
 import { $, base, capability, request } from './access.js';
 export function connectionManager(changed) {
+  const endpoint = `${base}connection-targets/`;
+  const fields = Object.entries({
+    label: 'label', host: 'host', port: 'port',
+    ...{
+      ssh: { username: 'username', host_key: 'fingerprint', root: 'root' },
+      rdp: { username: 'rdp-username', domain: 'domain', certificate_sha256: 'certificate' },
+      vnc: { username: 'vnc-username' },
+    }[capability],
+  });
   let items = [],
     canManage = false,
     editing = null,
     jumps = [];
   async function refresh() {
-    const data = await request(`${base}connection-targets/`);
+    const data = await request(endpoint);
     items = data.items;
     canManage = data.can_manage;
     return items;
@@ -46,23 +55,14 @@ export function connectionManager(changed) {
     jumps = [...(target?.jump_chain || [])];
     $('connection-error').textContent = '';
     $('connection-title').textContent = target ? '编辑连接' : '新建连接';
-    $('connection-label').value = target?.label || '';
-    $('connection-host').value = target?.host || '';
+    const defaults = {
+      port: { ssh: 22, rdp: 3389, vnc: 5900 }[capability], root: '/',
+      username: capability === 'ssh' ? items.find(item => item.is_default)?.username : '',
+    };
+    for (const [key, id] of fields) $('connection-' + id).value = target?.[key] || defaults[key] || '';
     $('connection-host').readOnly = !!target?.is_default;
-    $('connection-port').value = String(
-      target?.port || { ssh: 22, rdp: 3389, vnc: 5900 }[capability],
-    );
-    $('connection-rdp-fields').hidden = capability !== 'rdp';
-    $('connection-vnc-fields').hidden = capability !== 'vnc';
-    $('connection-vnc-username').value = target?.username || '';
-    $('connection-rdp-username').value = target?.username || '';
-    $('connection-domain').value = target?.domain || '';
-    $('connection-certificate').value = target?.certificate_sha256 || '';
-    $('connection-username').value =
-      target?.username || items.find((t) => t.is_default)?.username || '';
-    $('connection-fingerprint').value = target?.host_key || '';
-    $('connection-root').value = target?.root || '/';
-    $('connection-ssh-fields').hidden = capability !== 'ssh';
+    for (const protocol of ['ssh', 'rdp', 'vnc'])
+      $(`connection-${protocol}-fields`).hidden = capability !== protocol;
     $('connection-username').required = capability === 'ssh';
     $('connection-jump').replaceChildren(
       new Option('选择已保存的 SSH 连接', ''),
@@ -95,49 +95,26 @@ export function connectionManager(changed) {
     $('connection-save').disabled = true;
     $('connection-error').textContent = '';
     try {
-      const body = {
-        label: $('connection-label').value,
-        host: $('connection-host').value,
-        port: Number($('connection-port').value),
-        ...(capability === 'ssh'
-          ? {
-              username: $('connection-username').value,
-              host_key: $('connection-fingerprint').value,
-              root: $('connection-root').value,
-              jump_chain: jumps,
-            }
-          : capability === 'rdp'
-            ? {
-                username: $('connection-rdp-username').value,
-                domain: $('connection-domain').value,
-                certificate_sha256: $('connection-certificate').value,
-              }
-            : { username: $('connection-vnc-username').value }),
-      };
-      if (editing) body.expected_revision = editing.revision;
-      const saved = await request(
-        `${base}connection-targets/${editing ? `${editing.target_id}/` : ''}`,
-        { method: editing ? 'PATCH' : 'POST', body },
-      );
-      await refresh();
-      $('connection-dialog').close();
-      await changed(items, saved);
+      const body = Object.fromEntries(fields.map(([key, id]) => [key, $('connection-' + id).value]));
+      body.port = Number(body.port);
+      if (capability === 'ssh') body.jump_chain = jumps;
+      await mutate(editing, editing ? 'PATCH' : 'POST', body);
     } catch (error) {
       $('connection-error').textContent = error.message;
     } finally {
       $('connection-save').disabled = false;
     }
   };
-  async function remove(target) {
-    if (!canManage || !target || target.is_default || !confirm(`删除连接“${target.label}”？`))
-      return;
-    await request(`${base}connection-targets/${target.target_id}/`, {
-      method: 'DELETE',
-      body: { expected_revision: target.revision },
-    });
+  async function mutate(target, method, body) {
+    if (target) body.expected_revision = target.revision;
+    const saved = await request(target ? `${endpoint}${target.target_id}/` : endpoint, { method, body });
     await refresh();
     $('connection-dialog').close();
-    await changed(items, null);
+    await changed(items, method === 'DELETE' ? null : saved);
+  }
+  async function remove(target) {
+    if (canManage && target && !target.is_default && confirm(`删除连接“${target.label}”？`))
+      await mutate(target, 'DELETE', {});
   }
   $('connection-delete').onclick = async () => {
     try {

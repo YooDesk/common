@@ -27,6 +27,7 @@ window[`${document.documentElement.dataset.productId}-desk-clipboard`] = functio
   const focused = () => !document.hidden && document.hasFocus();
   const valid = (current) =>
     current === generation && session && state.sessionId === session;
+  const active = (current) => valid(current) && focused();
   const canUpload = () =>
     !state.readonly && state.capabilities?.clipboard_write;
   const url = () => `${api}/sessions/${session}/clipboard/`;
@@ -93,48 +94,37 @@ window[`${document.documentElement.dataset.productId}-desk-clipboard`] = functio
       byte.toString(16).padStart(2, "0"),
     ).join("");
   }
+  function imageCanvas({ width, height }) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+  }
+  function canvasContent(canvas) {
+    const { width, height } = canvas;
+    const { data } = canvas.getContext("2d").getImageData(0, 0, width, height);
+    return { kind: "image", width, height, data };
+  }
   async function readLocal() {
     if (!navigator.clipboard) throw new Error("浏览器不支持系统剪贴板");
     if (navigator.clipboard.read) {
       const items = await navigator.clipboard.read();
-      for (const item of items) {
-        if (item.types.includes("image/png")) {
-          const blob = await item.getType("image/png");
-          const bitmap = await createImageBitmap(blob);
-          try {
-            if (
-              !bitmap.width ||
-              !bitmap.height ||
-              bitmap.width > 8192 ||
-              bitmap.height > 8192 ||
-              bitmap.width * bitmap.height * 4 > maxBytes
-            ) {
-              throw new Error("剪贴板图片超过 16 MiB");
-            }
-            const canvas = document.createElement("canvas");
-            canvas.width = bitmap.width;
-            canvas.height = bitmap.height;
-            const context = canvas.getContext("2d");
-            context.drawImage(bitmap, 0, 0);
-            return {
-              kind: "image",
-              width: canvas.width,
-              height: canvas.height,
-              data: context.getImageData(0, 0, canvas.width, canvas.height).data,
-            };
-          } finally {
-            bitmap.close();
-          }
+      const image = items.find((item) => item.types.includes("image/png"));
+      if (image) {
+        const bitmap = await createImageBitmap(await image.getType("image/png"));
+        try {
+          const { width, height } = bitmap;
+          if (!width || !height || width > 8192 || height > 8192 || width * height * 4 > maxBytes)
+            throw new Error("剪贴板图片超过 16 MiB");
+          const canvas = imageCanvas(bitmap);
+          canvas.getContext("2d").drawImage(bitmap, 0, 0);
+          return canvasContent(canvas);
+        } finally {
+          bitmap.close();
         }
       }
-      for (const item of items) {
-        if (item.types.includes("text/plain")) {
-          return {
-            kind: "text",
-            text: await (await item.getType("text/plain")).text(),
-          };
-        }
-      }
+      const plain = items.find((item) => item.types.includes("text/plain"));
+      if (plain) return { kind: "text", text: await (await plain.getType("text/plain")).text() };
       // Chromium 的空剪贴板可能返回一个 types=[] 的 ClipboardItem。
       return items.every((item) => item.types.length === 0)
         ? { kind: "text", text: "" }
@@ -145,12 +135,12 @@ window[`${document.documentElement.dataset.productId}-desk-clipboard`] = functio
     return { kind: "text", text: await navigator.clipboard.readText() };
   }
   async function writeLocal(content, current) {
-    if (!valid(current) || !focused()) return false;
+    if (!active(current)) return false;
     if (content.kind === "text") {
       if (!navigator.clipboard?.writeText)
         throw new Error("浏览器不支持写入系统剪贴板");
       const expected = await fingerprint(content);
-      if (!valid(current) || !focused()) return false;
+      if (!active(current)) return false;
       await navigator.clipboard.writeText(content.text);
       return expected;
     }
@@ -162,9 +152,7 @@ window[`${document.documentElement.dataset.productId}-desk-clipboard`] = functio
       pixels.length !== content.width * content.height * 4
     )
       throw new Error("远端剪贴板图片尺寸无效");
-    const canvas = document.createElement("canvas");
-    canvas.width = content.width;
-    canvas.height = content.height;
+    const canvas = imageCanvas(content);
     canvas
       .getContext("2d")
       .putImageData(new ImageData(pixels, content.width, content.height), 0, 0);
@@ -175,13 +163,8 @@ window[`${document.documentElement.dataset.productId}-desk-clipboard`] = functio
         "image/png",
       ),
     );
-    const expected = await fingerprint({
-      kind: "image",
-      width: canvas.width,
-      height: canvas.height,
-      data: canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data,
-    });
-    if (!valid(current) || !focused()) return false;
+    const expected = await fingerprint(canvasContent(canvas));
+    if (!active(current)) return false;
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
     return expected;
   }
@@ -197,7 +180,7 @@ window[`${document.documentElement.dataset.productId}-desk-clipboard`] = functio
     ) {
       try {
         const content = await readLocal();
-        if (!valid(current) || !focused()) return;
+        if (!active(current)) return;
         if (!content && mode === "paste")
           throw new Error("当前剪贴板格式不支持自动同步");
         if (content) {
@@ -207,7 +190,7 @@ window[`${document.documentElement.dataset.productId}-desk-clipboard`] = functio
           )
             throw new Error("剪贴板文本超过 16 MiB");
           const hash = await fingerprint(content);
-          if (!valid(current) || !focused()) return;
+          if (!active(current)) return;
           if (hash !== localFingerprint) {
             const initiallyEmpty =
               mode !== "paste" &&
@@ -246,13 +229,10 @@ window[`${document.documentElement.dataset.productId}-desk-clipboard`] = functio
         }
       }
       if (pendingRemote && focused() && !localWritten) {
-        const content = pendingRemote;
-        const writtenFingerprint = await writeLocal(content, current);
-        if (!writtenFingerprint) return;
-        if (!valid(current)) return;
+        const writtenFingerprint = await writeLocal(pendingRemote, current);
+        if (!writtenFingerprint || !valid(current)) return;
         // 只确认刚写入的内容；再次读取系统剪贴板会把用户随后新复制的内容误认为回声。
         localFingerprint = writtenFingerprint;
-        if (!valid(current)) return;
         pendingRemote = undefined;
         diagnostic().remoteUpdates += 1;
       }
@@ -321,12 +301,12 @@ window[`${document.documentElement.dataset.productId}-desk-clipboard`] = functio
     pastePending = true;
     try {
       if (busy) await busy;
-      if (!valid(current) || !focused()) return;
+      if (!active(current)) return;
       if (!remoteCopy) {
         pauseUploadUntil = 0;
         await sync("paste");
       }
-      if (!valid(current) || !focused()) return;
+      if (!active(current)) return;
       const modifier = state.platform?.os === "macos" ? 18 : 4;
       await sendInputBatch(keys ? keys() : [
         { type: "key", control: modifier, down: true },
@@ -346,17 +326,13 @@ window[`${document.documentElement.dataset.productId}-desk-clipboard`] = functio
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) void sync();
   });
-  document.addEventListener("copy", (event) => {
+  function localEdit(event) {
     if (event.target?.id !== "screen") {
       remoteCopy = false;
       pauseUploadUntil = 0;
     }
-  });
-  document.addEventListener("cut", (event) => {
-    if (event.target?.id !== "screen") {
-      remoteCopy = false;
-      pauseUploadUntil = 0;
-    }
-  });
+  }
+  document.addEventListener("copy", localEdit);
+  document.addEventListener("cut", localEdit);
   return { start, stop, sync, copiedRemote, paste };
 };

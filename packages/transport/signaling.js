@@ -1,3 +1,4 @@
+import { WaitQueue, watchDeadline } from './wait-queue.js';
 import {
   encodeControl,
   decodeControl,
@@ -5,6 +6,13 @@ import {
   checkControlBinding,
   StaleControlError,
 } from './control.js';
+
+const validDeadline = (timeoutMs) => Number.isFinite(timeoutMs) && timeoutMs > 0 && timeoutMs <= 60000;
+const boundedWait = (waiters, timeoutMs) => validDeadline(timeoutMs) && waiters.size < 8;
+const iceFields = [
+  'revision', 'policy_revision', 'expires_at', 'ice_transport_policy', 'allow_wss', 'ice_servers',
+  'urls', 'username', 'credential', 'credential_expires_at',
+];
 
 // socket 必须由已认证的接入流程建立；SDK 不拼接账号凭据到 URL。
 export class SignalControl {
@@ -19,13 +27,13 @@ export class SignalControl {
   #disconnect;
   #lease;
   #closeListeners = new Set();
-  #leaseWaiters = new Set();
+  #leaseWaiters = new WaitQueue();
   #ice;
   #iceIdentity;
-  #iceWaiters = new Set();
+  #iceWaiters = new WaitQueue();
   #carrierLanes;
   #laneFeatures;
-  #laneWaiters = new Set();
+  #laneWaiters = new WaitQueue();
 
   constructor(socket, { connectionGeneration, sessionID, negotiationGeneration, carrierLanes = false }) {
     if (socket?.protocol !== (carrierLanes ? 'raccess.signal.carrier-lanes.v1' : 'raccess.signal.v2') || socket.readyState !== 1)
@@ -62,9 +70,9 @@ export class SignalControl {
     this.#socket.removeEventListener('close', this.#disconnect);
     this.#socket.removeEventListener('error', this.#disconnect);
     for (const pending of [...this.#pending.values()]) pending.finish(error);
-    for (const pending of [...this.#leaseWaiters]) pending.finish(error);
-    for (const pending of [...this.#iceWaiters]) pending.finish(error);
-    for (const finish of [...this.#laneWaiters]) finish(error);
+    this.#leaseWaiters.reject(error);
+    this.#iceWaiters.reject(error);
+    this.#laneWaiters.reject(error);
     this.#listeners.clear();
     this.#candidates.length = 0;
     this.#ice = undefined;
@@ -89,26 +97,14 @@ export class SignalControl {
       if (this.#laneFeatures || !message.payload.features.includes('carrier-lanes.v1'))
         throw new TypeError('carrier capability confirmation invalid');
       this.#laneFeatures = Object.freeze([...message.payload.features]);
-      for (const finish of [...this.#laneWaiters]) finish();
+      this.#laneWaiters.notify(this.#laneFeatures);
       return;
     }
     if (message.type === 'ice_config_update') {
       const ice = message.payload.ice_config;
       if (Date.parse(ice.expires_at) <= Date.now())
         throw new StaleControlError('expired ICE snapshot');
-      const identity = JSON.stringify([
-        ice.revision,
-        ice.policy_revision,
-        ice.expires_at,
-        ice.ice_transport_policy,
-        ice.allow_wss,
-        ice.ice_servers.map((server) => [
-          server.urls,
-          server.username,
-          server.credential,
-          server.credential_expires_at,
-        ]),
-      ]);
+      const identity = JSON.stringify(ice, iceFields);
       if (this.#ice && this.#iceIdentity !== identity)
         throw new StaleControlError('conflicting ICE snapshot for original negotiation');
       this.#iceIdentity = identity;
@@ -123,7 +119,7 @@ export class SignalControl {
           ),
         ),
       });
-      for (const pending of [...this.#iceWaiters]) pending.finish();
+      this.#iceWaiters.notify();
       return;
     }
     if (message.type === 'ice_candidate') {
@@ -139,30 +135,17 @@ export class SignalControl {
         throw new TypeError('expired lease update');
       if (this.#lease) {
         const old = this.#lease;
-        const newer =
-          next.lease_version.length > old.lease_version.length ||
-          (next.lease_version.length === old.lease_version.length &&
-            next.lease_version > old.lease_version);
         if (
           next.lease_version === old.lease_version &&
           next.grant === old.grant &&
           next.lease_expires_at === old.lease_expires_at
         )
           return;
-        if (!newer || expiry <= Date.parse(old.lease_expires_at))
+        if (BigInt(next.lease_version) <= BigInt(old.lease_version) || expiry <= Date.parse(old.lease_expires_at))
           throw new StaleControlError('stale lease update');
       }
       this.#lease = Object.freeze({ ...next });
-      for (const pending of [...this.#leaseWaiters]) {
-        if (BigInt(next.lease_version) < BigInt(pending.lease.lease_version)) continue;
-        pending.finish(
-          next.grant === pending.lease.grant &&
-            next.lease_version === pending.lease.lease_version &&
-            Date.parse(next.lease_expires_at) === Date.parse(pending.lease.lease_expires_at)
-            ? undefined
-            : new StaleControlError('applied lease differs from renewal response'),
-        );
-      }
+      this.#leaseWaiters.notify();
       return;
     }
     if (message.type === 'error' || message.type === 'session_close')
@@ -178,34 +161,21 @@ export class SignalControl {
   #request(type, payload, expected, { signal, timeoutMs = 15000 } = {}) {
     if (this.#closed) return Promise.reject(this.#closed);
     if (signal?.aborted) return Promise.reject(signal.reason ?? new Error('signaling aborted'));
-    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 60000)
+    if (!validDeadline(timeoutMs))
       return Promise.reject(new RangeError('invalid signaling deadline'));
     if (this.#pending.size >= 32) return Promise.reject(new RangeError('signaling request limit'));
     const requestID = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       const finish = (error, value) => {
         if (!this.#pending.delete(requestID)) return;
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', abort);
+        stop();
         if (error !== undefined) reject(error);
         else resolve(value);
       };
-      const abort = () => finish(signal.reason ?? new Error('signaling aborted'));
-      const timer = setTimeout(() => finish(new Error('signaling request timed out')), timeoutMs);
+      const stop = watchDeadline(signal, timeoutMs, 'signaling request timed out', 'signaling aborted', finish);
       this.#pending.set(requestID, { expected, finish });
-      signal?.addEventListener('abort', abort, { once: true });
       try {
-        const text = encodeControl({
-          v: 2,
-          type,
-          request_id: requestID,
-          connection_generation: this.#binding.connectionGeneration,
-          session_id: this.#binding.sessionID,
-          payload,
-        });
-        if (this.#socket.bufferedAmount + new TextEncoder().encode(text).length > 128 * 1024)
-          throw new RangeError('signaling output limit');
-        this.#socket.send(text);
+        this.#send(type, requestID, payload);
       } catch (error) {
         finish(error);
       }
@@ -228,13 +198,20 @@ export class SignalControl {
 
   sendCandidate(candidate) {
     if (this.#closed) throw this.#closed;
+    this.#send('ice_candidate', crypto.randomUUID(), {
+      candidate,
+      negotiation_generation: this.#binding.negotiationGeneration,
+    });
+  }
+
+  #send(type, requestID, payload) {
     const text = encodeControl({
       v: 2,
-      type: 'ice_candidate',
-      request_id: crypto.randomUUID(),
+      type,
+      request_id: requestID,
       connection_generation: this.#binding.connectionGeneration,
       session_id: this.#binding.sessionID,
-      payload: { candidate, negotiation_generation: this.#binding.negotiationGeneration },
+      payload,
     });
     if (this.#socket.bufferedAmount + new TextEncoder().encode(text).length > 128 * 1024)
       throw new RangeError('signaling output limit');
@@ -242,30 +219,36 @@ export class SignalControl {
   }
 
   async requestRelay(options) {
-    return this.#request(
-      'relay_request',
-      {
-        negotiation_generation: this.#binding.negotiationGeneration,
-      },
-      'relay_ready',
-      options,
-    );
+    return this.#relayRequest({}, options);
+  }
+
+  #relayRequest(payload, options) {
+    return this.#request('relay_request', {
+      negotiation_generation: this.#binding.negotiationGeneration,
+      ...payload,
+    }, 'relay_ready', options);
   }
 
   async requestCarrierICE(path, options) {
     if (!['stun', 'turn', 'mixed'].includes(path)) throw new TypeError('invalid candidate path');
     this.#candidates.length = 0;
     this.#candidateCount = 0;
-    const reply = await this.#request('relay_request', {
-      negotiation_generation: this.#binding.negotiationGeneration,
-      candidate_path: path,
-    }, 'relay_ready', options);
+    const reply = await this.#relayRequest({ candidate_path: path }, options);
     if (reply.candidate_path !== path || typeof reply.available !== 'boolean')
       throw new TypeError('invalid candidate response');
     if (!reply.available) return null;
     if (!reply.ice_config || Date.parse(reply.ice_config.expires_at) <= Date.now())
       throw new StaleControlError('expired or missing candidate ICE snapshot');
     return reply.ice_config;
+  }
+
+  rtcSignaling(exchangeOffer = (offer, options) => this.exchangeOffer(offer, options)) {
+    return {
+      onClose: (listener) => this.onClose(listener),
+      onCandidate: (listener) => this.onCandidate(listener),
+      sendCandidate: (candidate) => this.sendCandidate(candidate),
+      exchangeOffer,
+    };
   }
 
   onCandidate(listener) {
@@ -299,18 +282,11 @@ export class SignalControl {
   waitForLaneFeatures({signal, timeoutMs = 10000} = {}) {
     if (this.#closed) return Promise.reject(this.#closed);
     if (signal?.aborted) return Promise.reject(signal.reason);
-    if (!this.#carrierLanes || !Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 60000 || this.#laneWaiters.size >= 8)
+    if (!this.#carrierLanes || !boundedWait(this.#laneWaiters, timeoutMs))
       return Promise.reject(new TypeError('bounded carrier capability wait required'));
     if (this.#laneFeatures) return Promise.resolve(this.#laneFeatures);
-    return new Promise((resolve,reject) => {
-      const finish = error => {
-        if (!this.#laneWaiters.delete(finish)) return;
-        clearTimeout(timer);signal?.removeEventListener('abort',abort);
-        if (error) reject(error);else resolve(this.#laneFeatures);
-      };
-      const abort = () => finish(signal.reason ?? new Error('carrier capability wait aborted'));
-      const timer = setTimeout(() => finish(new Error('carrier capability deadline exceeded')),timeoutMs);
-      this.#laneWaiters.add(finish);signal?.addEventListener('abort',abort,{once:true});
+    return this.#laneWaiters.wait(signal, {
+      timeoutMs, timeoutMessage: 'carrier capability deadline exceeded', abortMessage: 'carrier capability wait aborted',
     });
   }
 
@@ -327,48 +303,29 @@ export class SignalControl {
       !session.policy_revision ||
       !Number.isFinite(leaseExpiry) ||
       leaseExpiry <= Date.now() ||
-      !Number.isFinite(timeoutMs) ||
-      timeoutMs <= 0 ||
-      timeoutMs > 60000 ||
-      this.#iceWaiters.size >= 8
+      !boundedWait(this.#iceWaiters, timeoutMs)
     )
       return Promise.reject(new TypeError('bounded original session ICE wait required'));
     const policyRevision = session.policy_revision;
-    return new Promise((resolve, reject) => {
-      const pending = {
-        finish: (error) => {
-          if (!this.#iceWaiters.delete(pending)) return;
-          clearTimeout(timer);
-          signal?.removeEventListener('abort', abort);
-          if (error !== undefined) return reject(error);
-          const ice = this.#ice;
-          const now = Date.now();
-          if (
-            !ice ||
-            ice.policy_revision !== policyRevision ||
-            Date.parse(ice.expires_at) <= now ||
-            Date.parse(ice.expires_at) > leaseExpiry ||
-            ice.ice_servers.some(
-              (server) =>
-                server.username &&
-                (!Number.isFinite(Date.parse(server.credential_expires_at)) ||
-                  Date.parse(server.credential_expires_at) <= now),
-            )
+    return this.#iceWaiters.wait(signal, {
+      timeoutMs, timeoutMessage: 'authorized ICE snapshot timed out',
+      snapshot: () => {
+        const ice = this.#ice;
+        if (!ice) return;
+        const now = Date.now();
+        if (
+          ice.policy_revision !== policyRevision ||
+          Date.parse(ice.expires_at) <= now ||
+          Date.parse(ice.expires_at) > leaseExpiry ||
+          ice.ice_servers.some(
+            (server) =>
+              server.username &&
+              (!Number.isFinite(Date.parse(server.credential_expires_at)) ||
+                Date.parse(server.credential_expires_at) <= now),
           )
-            return reject(
-              new StaleControlError('ICE snapshot differs from original session authority'),
-            );
-          resolve(ice);
-        },
-      };
-      const abort = () => pending.finish(signal.reason);
-      const timer = setTimeout(
-        () => pending.finish(new Error('authorized ICE snapshot timed out')),
-        timeoutMs,
-      );
-      this.#iceWaiters.add(pending);
-      signal?.addEventListener('abort', abort, { once: true });
-      if (this.#ice) pending.finish();
+        ) throw new StaleControlError('ICE snapshot differs from original session authority');
+        return ice;
+      },
     });
   }
 
@@ -382,40 +339,20 @@ export class SignalControl {
       typeof lease.lease_version !== 'string' ||
       !/^[1-9][0-9]{0,18}$/.test(lease.lease_version) ||
       !Number.isFinite(Date.parse(lease.lease_expires_at)) ||
-      !Number.isFinite(timeoutMs) ||
-      timeoutMs <= 0 ||
-      timeoutMs > 60000 ||
-      this.#leaseWaiters.size >= 8
+      !boundedWait(this.#leaseWaiters, timeoutMs)
     )
       return Promise.reject(new TypeError('bounded applied lease wait required'));
-    return new Promise((resolve, reject) => {
-      const pending = {
-        lease: { ...lease },
-        finish: (error) => {
-          if (!this.#leaseWaiters.delete(pending)) return;
-          clearTimeout(timer);
-          signal?.removeEventListener('abort', abort);
-          if (error !== undefined) reject(error);
-          else resolve(this.#lease);
-        },
-      };
-      const abort = () => pending.finish(signal.reason);
-      const timer = setTimeout(
-        () => pending.finish(new Error('applied lease timed out')),
-        timeoutMs,
-      );
-      this.#leaseWaiters.add(pending);
-      signal?.addEventListener('abort', abort, { once: true });
-      if (this.#lease && BigInt(this.#lease.lease_version) >= BigInt(lease.lease_version)) {
+    const { grant, lease_version: version, lease_expires_at: expiry } = lease;
+    return this.#leaseWaiters.wait(signal, {
+      timeoutMs, timeoutMessage: 'applied lease timed out',
+      snapshot: () => {
         const current = this.#lease;
-        pending.finish(
-          current.grant === lease.grant &&
-            current.lease_version === lease.lease_version &&
-            Date.parse(current.lease_expires_at) === Date.parse(lease.lease_expires_at)
-            ? undefined
-            : new StaleControlError('applied lease differs from renewal response'),
-        );
-      }
+        if (!current || BigInt(current.lease_version) < BigInt(version)) return;
+        if (current.grant !== grant || current.lease_version !== version ||
+            Date.parse(current.lease_expires_at) !== Date.parse(expiry))
+          throw new StaleControlError('applied lease differs from renewal response');
+        return current;
+      },
     });
   }
 }

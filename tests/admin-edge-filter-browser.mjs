@@ -46,7 +46,9 @@ try {
   assert.equal(await root.locator('input[value="lazy-000"]').count(), 0);
   await root.getByRole('button', { name: '上一页站点', exact: true }).click();
   await root.locator('input[value="lazy-000"]').waitFor();
-  await root.locator('input[value="lazy-001"]').check();
+  const selected = await root.locator('input[value="lazy-001"]').elementHandle();
+  await selected.click();
+  assert.equal(await selected.evaluate((radio) => radio.checked), true);
   await page.waitForFunction(() => document.getElementById('directory_edge').open === false);
   await root.locator('input[value="lazy-001"]').waitFor({ state: 'detached' });
   assert.ok(page.url().endsWith('#devices?attachment_node=lazy-001'));

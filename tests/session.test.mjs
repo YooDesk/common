@@ -55,6 +55,7 @@ test('lost HTTP renewal response can retry exact identity without changing origi
   await assert.rejects(renewSession({ ...options, control, fetchImpl }), /response lost/);
   const result = await renewSession({ ...options, control, fetchImpl });
   assert.deepEqual(calls[0], calls[1]);
+  assert.deepEqual(JSON.parse(calls[0].body), { expected_lease_version: '1' });
   assert.deepEqual(result, applied);
   assert.equal(session.lease_version, '1');
   assert.equal(waits, 1);
@@ -70,6 +71,7 @@ test('renewal rejects changed scope or skipped version before accepting applied 
   };
   for (const data of [
     { ...next(), target_id: 'other' },
+    { ...next(), negotiation_generation: '2' },
     { ...next(), lease_version: 2 },
     { ...next(), lease_version: '3' },
   ]) {

@@ -1,3 +1,4 @@
+import {watchDeadline} from './wait-queue.js';
 import {CARRIER_LANES_PROTOCOL, encodeLaneBinding, decodeLaneBinding, checkLaneBinding, checkLaneChannel} from './carrier-lanes.js';
 
 // Subscribe before negotiation: bound can arrive before the business channel opens.
@@ -7,15 +8,12 @@ export function bindLaneChannel(channel, {role, generation}, {signal, timeoutMs 
   checkLaneChannel(binding, channel);
   return new Promise((resolve, reject) => {
     let finished = false, started = false, sent = false;
-    const cleanup = () => {
-      clearTimeout(timer);
-      for (const [name, listener] of events) channel.removeEventListener(name, listener);
-      signal?.removeEventListener('abort', abort);
-    };
     const finish = error => {
       if (finished) return;
-      finished = true; cleanup();
-      if (error) reject(error); else resolve();
+      finished = true;
+      stopDeadline();
+      for (const [name, listener] of events) channel.removeEventListener(name, listener);
+      if (error !== undefined) reject(error); else resolve();
     };
     const send = () => {
       if (finished) return;
@@ -36,12 +34,10 @@ export function bindLaneChannel(channel, {role, generation}, {signal, timeoutMs 
       } catch (error) { finish(error); }
     };
     const closed = () => finish(new Error('carrier bootstrap closed'));
-    const abort = () => finish(signal.reason ?? new Error('carrier bootstrap aborted'));
     const events = [['open',open],['message',message],['close',closed],['error',closed]];
-    const timer = setTimeout(() => finish(new Error('carrier binding deadline exceeded')), timeoutMs);
+    const stopDeadline = watchDeadline(signal, timeoutMs, 'carrier binding deadline exceeded', 'carrier bootstrap aborted', finish);
     for (const [name, listener] of events) channel.addEventListener(name, listener);
-    signal?.addEventListener('abort', abort, {once:true});
-    if (signal?.aborted) abort();
+    if (signal?.aborted) finish(signal.reason ?? new Error('carrier bootstrap aborted'));
     else if (channel.readyState === 'open') open();
     else if (channel.readyState !== 'connecting') closed();
   });

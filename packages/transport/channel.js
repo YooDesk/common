@@ -1,4 +1,4 @@
-import { YamuxConnection, DC_MAX_FRAME_BODY } from './yamux.js';
+import { YamuxConnection, CARRIER_LIMITS } from './yamux.js';
 import { encodeStreamHeader } from './http.js';
 
 // RTCDataChannel 的低水位事件驱动恢复发送；不使用定时器掩盖丢失唤醒。
@@ -73,8 +73,7 @@ export function dataChannelMux(channel, closeTransport) {
         throw error;
       }
     },
-    { maxFrameBody: DC_MAX_FRAME_BODY, autoConsume: false, maxStreams: 256, maxSendQueue: 262144,
-      acknowledgedUploads: true },
+    { ...CARRIER_LIMITS, acknowledgedUploads: true },
   );
   const receive = (event) => {
     if (!(event.data instanceof ArrayBuffer) || event.data.byteLength > 16384) {

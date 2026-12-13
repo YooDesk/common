@@ -1,52 +1,11 @@
-import { visit } from 'jsonc-parser';
+import { parseWireObject } from './wire-json.js';
 import validate from './control-schema.js';
 
 export const MAX_CONTROL_MESSAGE = 64 * 1024;
-const encoder = new TextEncoder();
 export class StaleControlError extends Error {}
 
 export function decodeControl(text) {
-  if (
-    typeof text !== 'string' ||
-    text.length === 0 ||
-    text.length > MAX_CONTROL_MESSAGE ||
-    encoder.encode(text).length > MAX_CONTROL_MESSAGE
-  )
-    throw new TypeError('control message size limit');
-  const objects = [];
-  let depth = 0;
-  let malformed = false;
-  const begin = () => {
-    if (++depth > 32) throw new TypeError('control JSON nesting limit');
-  };
-  visit(
-    text,
-    {
-      onObjectBegin() {
-        begin();
-        objects.push(new Set());
-      },
-      onObjectProperty(key) {
-        const current = objects.at(-1);
-        if (current.has(key)) throw new TypeError('duplicate control JSON member');
-        current.add(key);
-      },
-      onObjectEnd() {
-        objects.pop();
-        depth--;
-      },
-      onArrayBegin: begin,
-      onArrayEnd() {
-        depth--;
-      },
-      onError() {
-        malformed = true;
-      },
-    },
-    { disallowComments: true, allowTrailingComma: false, allowEmptyContent: false },
-  );
-  if (malformed) throw new TypeError('invalid control JSON');
-  const message = JSON.parse(text);
+  const message = parseWireObject(text, MAX_CONTROL_MESSAGE, 32);
   if (!validate(message)) throw new TypeError('control message violates v2 schema');
   return message;
 }

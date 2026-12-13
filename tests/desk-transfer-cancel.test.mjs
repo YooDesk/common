@@ -86,6 +86,25 @@ test('session teardown reclaims late begin using original session', async () => 
   );
 });
 
+test('already removed transfers release the queue once without blocking later uploads', async () => {
+  for (const status of [404, 410]) {
+    const write = deferred();
+    const panel = harness(async (body) => {
+      if (body.action === 'files.upload') return {transfer_id: body.path, size: body.size};
+      if (body.action === 'files.stream') return write.promise;
+      if (body.action === 'files.cancel') throw Object.assign(new Error('gone'), {status});
+      return {};
+    });
+    panel.upload(file('first'), file('next', 0));
+    await until(() => panel.calls.some((call) => call.action === 'files.stream'));
+    await panel.action('取消 first').click();
+    write.resolve({offset: 1});
+    await until(() => panel.rows()[1].dataset.state === 'completed');
+    assert.equal(panel.calls.filter((call) => call.action === 'files.cancel').length, 1);
+    assert.equal(panel.rows()[0].dataset.state, 'cancelled');
+  }
+});
+
 test('cancel failure remains visible and blocks next transfer', async () => {
   const write = deferred();
   const h = harness(async (body) => {

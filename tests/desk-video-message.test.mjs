@@ -33,3 +33,16 @@ test('protobuf truncation and unsafe integers are rejected before slicing',()=>{
   const value=Number.MAX_SAFE_INTEGER;
   assert.equal(scope.readVarint(Uint8Array.from(vi(value)),0)[0],value);
 });
+
+test('cursor and frame records take the last correctly typed scalar and ignore unrelated fields', () => {
+  const cursorStart = source.indexOf('  function decodeCursorData(');
+  vm.runInContext(source.slice(cursorStart, source.indexOf('  function handleCursorShape(', cursorStart)), scope);
+  const cursor = Uint8Array.from([8, 7, 16, 4, 16, 3, ...field(2, [9]), 24, 6, ...field(6, [42]), 48, 2]);
+  const shape = scope.decodeCursorData(cursor);
+  assert.deepEqual([shape.id, shape.hotx, shape.hoty, shape.width, shape.height, ...shape.colors], [7, -2, 3, 0, 0, 42]);
+  const position = scope.decodeCursorPosition(Uint8Array.from([8, 1, ...field(1, [8])]));
+  assert.deepEqual([position.x, position.y], [-1, 0]);
+  const piece = field(1, [...field(1, [8]), 8, 9, 16, 1, 16, 0, ...field(3, [9])]);
+  const decoded = scope.decodeVideoFrame(video(10, [piece]));
+  assert.deepEqual([decoded.pts, decoded.key, ...decoded.data], [0, false, 8]);
+});

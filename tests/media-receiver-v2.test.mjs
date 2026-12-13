@@ -43,6 +43,18 @@ test('required predecessor must arrive before dependent pictures', () => {
   f.push(3, 1, 1, {total: 2, offset: 1});
   assert.deepEqual(f.events, [['frame', 1n], ['drop', ['2']], ['frame', 3n], ['frame', 4n]]);
 });
+test('out-of-order queued frames retire only the missing disposable predecessor', () => {
+  const receiver = fixture();
+  receiver.push(5, 2);
+  receiver.push(4, 2);
+  receiver.push(2, 1, 1);
+  receiver.push(1, 0, 3);
+  assert.deepEqual(receiver.events, [
+    ['frame', 1n], ['frame', 2n], ['drop', ['3']], ['frame', 4n], ['frame', 5n],
+  ]);
+  assert.equal(receiver.memory.used, 0);
+});
+
 test('known required picture cannot be skipped by contradictory later metadata', () => {
   const f = fixture(); f.push(1, 0, 3); f.push(2, 1, 1, {total: 2});
   assert.throws(() => f.push(3, 1), /contradiction/);

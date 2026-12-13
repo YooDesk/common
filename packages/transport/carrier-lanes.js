@@ -1,5 +1,5 @@
 // Unadvertised carrier-lanes.v1 boundary. No authorization or peer is created here.
-import {visit} from 'jsonc-parser';
+import { parseWireObject } from './wire-json.js';
 
 export const CARRIER_LANES_PROTOCOL='raccess.carrier-lanes.v1';
 export const CARRIER_LANES_CAPABILITY='carrier-lanes.v1';
@@ -17,19 +17,7 @@ function validate(binding){
 }
 
 export function decodeLaneBinding(text){
-  if(typeof text!=='string'||!text.length||text.length>MAX_LANE_BINDING||new TextEncoder().encode(text).length>MAX_LANE_BINDING)
-    throw new TypeError('carrier lane binding size');
-  const keys=new Set();let depth=0,roots=0,malformed=false;
-  visit(text,{
-    onObjectBegin(){if(++depth!==1||++roots!==1)throw new TypeError('carrier lane flat object');},
-    onObjectEnd(){depth--;},
-    onObjectProperty(key){if(keys.has(key))throw new TypeError('carrier lane duplicate');keys.add(key);},
-    onArrayBegin(){throw new TypeError('carrier lane flat object');},
-    onLiteralValue(value){if(depth!==1||typeof value!=='string')throw new TypeError('carrier lane string');},
-    onError(){malformed=true;},
-  },{disallowComments:true,allowTrailingComma:false,allowEmptyContent:false});
-  if(malformed)throw new TypeError('carrier lane JSON');
-  return validate(JSON.parse(text));
+  return validate(parseWireObject(text, MAX_LANE_BINDING, 1));
 }
 
 export function encodeLaneBinding(binding){return JSON.stringify(validate(binding));}

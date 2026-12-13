@@ -99,8 +99,7 @@
   var extensions = window[`${productId}-desk-extensions`]({ request: request, api: api, state: state, fileStreams: true });
   // 剪贴板失败保留诊断状态，按用户要求不显示同步提示。
   var clipboard = window[`${productId}-desk-clipboard`]({ request: request, api: api, state: state, say: function (text) {
-    window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
-    window[productId + '-desk-diagnostics'].clipboardError = text;
+    (window[productId + '-desk-diagnostics'] ||= {}).clipboardError = text;
   }, sendInputBatch: sendInputs });
   var chat = window[`${productId}-desk-chat`]({request: request, api: api, state: state});
 
@@ -149,8 +148,7 @@
         protocol: pair.protocol || null, relayProtocol: pair.relayProtocol || null,
         iceRttMs: pair.rttMs ?? null, bytesSent: pair.bytesSent ?? null, bytesReceived: pair.bytesReceived ?? null,
         attempts: info.attempts || [], probeEvents: info.probeEvents || [], iceDiagnostics: pair.diagnostics || null};
-      window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
-      window[productId + '-desk-diagnostics'].connection = summary;
+      (window[productId + '-desk-diagnostics'] ||= {}).connection = summary;
       if (el('transport-info')) { el('transport-info').textContent = summary.label; }
       var key = [summary.path, summary.label, summary.localCandidate, summary.remoteCandidate].join(':');
       if (key !== lastTransportKey) { lastTransportKey = key; recordDiagnostic('transport_changed', summary); }
@@ -191,6 +189,7 @@
     var anchor = document.createElement('a'); anchor.href = url; anchor.download = productId + '-diagnostics.json';
     anchor.click(); setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }; }
+  var toolbar = el('toolbar'), dragHandle = el('toolbar-drag');
   var toolbarTimer;
   var toolbarRevealTimer;
   function cancelToolbarReveal() {
@@ -198,37 +197,38 @@
   }
   function scheduleToolbarReveal() {
     cancelToolbarReveal();
-    if (el('toolbar').classList.contains('auto-hidden')) {
+    if (toolbar.classList.contains('auto-hidden')) {
       toolbarRevealTimer = setTimeout(revealToolbar, 500);
     }
   }
   function revealToolbar() {
     cancelToolbarReveal();
-    el('toolbar').classList.remove('auto-hidden');
+    toolbar.classList.remove('auto-hidden');
     clearTimeout(toolbarTimer);
     toolbarTimer = setTimeout(function () {
-      if (!pinned && !drag && !el('toolbar').matches(':hover') &&
-          !(el('toolbar').contains(document.activeElement) && document.activeElement.matches(':focus-visible'))) {
-        el('toolbar').classList.add('auto-hidden');
+      if (!pinned && !drag && !toolbar.matches(':hover') &&
+          !(toolbar.contains(document.activeElement) && document.activeElement.matches(':focus-visible'))) {
+        toolbar.classList.add('auto-hidden');
       }
     }, 5000);
   }
-  el('toolbar-reveal').addEventListener('pointerenter', scheduleToolbarReveal);
-  el('toolbar-reveal').addEventListener('pointermove', scheduleToolbarReveal);
-  el('toolbar-reveal').addEventListener('pointerleave', cancelToolbarReveal);
-  el('toolbar-reveal').addEventListener('pointercancel', cancelToolbarReveal);
-  el('toolbar').addEventListener('pointerenter', function () {
-    if (el('toolbar').classList.contains('auto-hidden')) { scheduleToolbarReveal(); }
+  var revealArea = el('toolbar-reveal');
+  revealArea.addEventListener('pointerenter', scheduleToolbarReveal);
+  revealArea.addEventListener('pointerleave', cancelToolbarReveal);
+  for (const area of [toolbar, revealArea]) {
+    area.addEventListener('pointermove', scheduleToolbarReveal);
+    area.addEventListener('pointercancel', cancelToolbarReveal);
+  }
+  toolbar.addEventListener('pointerenter', function () {
+    if (toolbar.classList.contains('auto-hidden')) { scheduleToolbarReveal(); }
     else { revealToolbar(); }
   });
-  el('toolbar').addEventListener('pointermove', scheduleToolbarReveal);
-  el('toolbar').addEventListener('pointercancel', cancelToolbarReveal);
-  el('toolbar').addEventListener('pointerleave', function () {
+  toolbar.addEventListener('pointerleave', function () {
     cancelToolbarReveal();
-    if (!el('toolbar').classList.contains('auto-hidden')) { revealToolbar(); }
+    if (!toolbar.classList.contains('auto-hidden')) { revealToolbar(); }
   });
-  el('toolbar').addEventListener('focusin', revealToolbar);
-  el('toolbar').addEventListener('focusout', revealToolbar);
+  toolbar.addEventListener('focusin', revealToolbar);
+  toolbar.addEventListener('focusout', revealToolbar);
   window.addEventListener('pagehide', function () {
     cancelToolbarReveal();
     clearTimeout(toolbarTimer);
@@ -247,12 +247,14 @@
     stage.classList.toggle('native-size', !fit);
   }
   new ResizeObserver(fitStage).observe(canvas);
+  function positionToolbar(left, top) {
+    toolbar.style.left = Math.max(8, Math.min(innerWidth - toolbar.offsetWidth - 8, left)) + 'px';
+    toolbar.style.top = Math.max(8, Math.min(innerHeight - toolbar.offsetHeight - 8, top)) + 'px';
+  }
   window.addEventListener('resize', function () {
     fitStage();
-    var toolbar = el('toolbar');
     if (toolbar.style.transform === 'none') {
-      toolbar.style.left = Math.max(8, Math.min(innerWidth - toolbar.offsetWidth - 8, parseFloat(toolbar.style.left))) + 'px';
-      toolbar.style.top = Math.max(8, Math.min(innerHeight - toolbar.offsetHeight - 8, parseFloat(toolbar.style.top))) + 'px';
+      positionToolbar(parseFloat(toolbar.style.left), parseFloat(toolbar.style.top));
     }
   });
   el('fit').addEventListener('click', function () {
@@ -282,21 +284,18 @@
     el('toolbar-pin').title = pinned ? '解除固定' : '固定工具栏';
     revealToolbar();
   });
-  el('toolbar-drag').addEventListener('pointerdown', function (event) {
-    var rect = el('toolbar').getBoundingClientRect();
+  dragHandle.addEventListener('pointerdown', function (event) {
+    var rect = toolbar.getBoundingClientRect();
     drag = {x: event.clientX - rect.left, y: event.clientY - rect.top};
-    el('toolbar-drag').setPointerCapture(event.pointerId);
-    el('toolbar').style.transform = 'none';
-    el('toolbar').style.left = rect.left + 'px';
+    dragHandle.setPointerCapture(event.pointerId);
+    toolbar.style.transform = 'none';
+    toolbar.style.left = rect.left + 'px';
   });
-  el('toolbar-drag').addEventListener('pointermove', function (event) {
-    if (!drag) { return; }
-    var toolbar = el('toolbar');
-    toolbar.style.left = Math.max(8, Math.min(innerWidth - toolbar.offsetWidth - 8, event.clientX - drag.x)) + 'px';
-    toolbar.style.top = Math.max(8, Math.min(innerHeight - toolbar.offsetHeight - 8, event.clientY - drag.y)) + 'px';
+  dragHandle.addEventListener('pointermove', function (event) {
+    if (drag) { positionToolbar(event.clientX - drag.x, event.clientY - drag.y); }
   });
-  el('toolbar-drag').addEventListener('pointerup', function () { drag = null; });
-  el('toolbar-drag').addEventListener('pointercancel', function () { drag = null; });
+  dragHandle.addEventListener('pointerup', function () { drag = null; });
+  dragHandle.addEventListener('pointercancel', function () { drag = null; });
 
   function setStatus(text, kind) {
     statusEl.textContent = ({active: '已连接', connecting: '连接中', transport_ready: '准备就绪', failed: '连接失败', closed: '已断开'})[text] || text;
@@ -316,56 +315,55 @@
     if (window.crypto && window.crypto.randomUUID) { return window.crypto.randomUUID(); }
     return 'req-' + Date.now() + '-' + Math.random().toString(16).slice(2);
   }
-  function headers(extra) {
+  function headers() {
     var all = { 'X-Request-ID': requestId() };
     if (state.csrf) { all['X-CSRF-Token'] = state.csrf; }
-    if (extra) { Object.keys(extra).forEach(function (k) { all[k] = extra[k]; }); }
     return all;
   }
-  function apiError(payload, fallback) {
-    if (payload && payload.error && payload.error.message) { return payload.error.message; }
-    return fallback;
+  function accessDeadline(signal) {
+    var timeout = AbortSignal.timeout(15000);
+    return signal ? AbortSignal.any([signal, timeout]) : timeout;
   }
   function request(method, url, body, signal, binaryResponse, uploadId) {
-    if (state.csrf && method !== 'GET' && url !== access + '/login/') {
-      var id = requestId();
-      var expectedInstance = state.accessInstance;
-      var inputWrite = method === 'POST' && state.sessionId &&
-        url === api + '/sessions/' + state.sessionId + '/input/';
-      var write = async function () {
-        var refresh = async function () {
-          var timeout = AbortSignal.timeout(15000);
-          var info = await rawRequest('GET', access + '/session/', undefined,
-            signal ? AbortSignal.any([signal, timeout]) : timeout);
-          if (!expectedInstance || state.accessInstance !== expectedInstance || info.accessInstance !== expectedInstance) {
-            throw new DOMException('访问会话已变更，旧操作已取消', 'AbortError');
-          }
-          state.csrf = info.csrf_token;
-        };
-        if (inputWrite && expectedInstance) {
-          if (signal) { signal.throwIfAborted(); }
-          if (state.accessInstance !== expectedInstance) {
-            throw new DOMException('访问会话已变更，旧操作已取消', 'AbortError');
-          }
-          // 输入POST本身校验实例与CSRF，不再为每批输入额外等待一次GET。
-        } else { await refresh(); }
-        var result;
-        try { result = await rawRequest(method, url, body, signal, id, expectedInstance, binaryResponse, uploadId); }
-        catch (error) {
-          // CSRF阶段已拒绝的请求没有执行；保持请求id仅重发一次。
-          if (!error.csrfRejected || (signal && signal.aborted)) { throw error; }
-          await refresh();
-          result = await rawRequest(method, url, body, signal, id, expectedInstance, binaryResponse, uploadId);
-        }
-        if (url === access + '/session/renew/') { state.csrf = result.csrf_token; }
-        return result;
-      };
-      if (url !== access + '/session/renew/') { return write(); }
-      signal = signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000);
-      // 锁只协调有期限的续期，不等待任何远端业务I/O。
-      return navigator.locks ? navigator.locks.request(productId + '-access-renew', {signal: signal}, write) : write();
+    if (!state.csrf || method === 'GET' || url === access + '/login/') {
+      return rawRequest(method, url, body, signal, undefined, undefined, binaryResponse, uploadId);
     }
-    return rawRequest(method, url, body, signal, undefined, undefined, binaryResponse, uploadId);
+    var id = requestId();
+    var expectedInstance = state.accessInstance;
+    var renewing = url === access + '/session/renew/';
+    var inputWrite = method === 'POST' && state.sessionId && url === api + '/sessions/' + state.sessionId + '/input/';
+    function checkInstance(instance) {
+      if (!expectedInstance || state.accessInstance !== expectedInstance || instance !== expectedInstance) {
+        throw new DOMException('访问会话已变更，旧操作已取消', 'AbortError');
+      }
+    }
+    async function refresh() {
+      var info = await rawRequest('GET', access + '/session/', undefined, accessDeadline(signal));
+      checkInstance(info.accessInstance);
+      state.csrf = info.csrf_token;
+    }
+    async function write() {
+      // 输入POST本身校验实例与CSRF，不再为每批输入额外等待一次GET。
+      if (inputWrite && expectedInstance) {
+        signal?.throwIfAborted();
+        checkInstance(expectedInstance);
+      } else { await refresh(); }
+      var send = () => rawRequest(method, url, body, signal, id, expectedInstance, binaryResponse, uploadId);
+      var result;
+      try { result = await send(); }
+      catch (error) {
+        // CSRF阶段已拒绝的请求没有执行；保持请求id仅重发一次。
+        if (!error.csrfRejected || signal?.aborted) { throw error; }
+        await refresh();
+        result = await send();
+      }
+      if (renewing) { state.csrf = result.csrf_token; }
+      return result;
+    }
+    if (!renewing) { return write(); }
+    signal = accessDeadline(signal);
+    // 锁只协调有期限的续期，不等待任何远端业务I/O。
+    return navigator.locks ? navigator.locks.request(productId + '-access-renew', {signal}, write) : write();
   }
   // Chromium's Fetch file upload path is substantially slower than XHR on
   // the measured LAN. Keep the same binary HTTP request and response parser;
@@ -419,19 +417,16 @@
     // 页面退出仍发送小型关闭请求，避免浏览器导航取消资源回收。
     if (method === 'DELETE' && url.indexOf(api + '/sessions/') === 0) { init.keepalive = true; }
     if (signal) { init.signal = signal; }
-    if (uploadId !== undefined) {
+    if (uploadId !== undefined || body instanceof Uint8Array) {
       init.headers['Content-Type'] = 'application/octet-stream';
-      init.headers['X-Desk-Transfer-ID'] = String(uploadId);
-      init.body = body;
-    } else if (body instanceof Uint8Array) {
-      init.headers['Content-Type'] = 'application/octet-stream';
+      if (uploadId !== undefined) { init.headers['X-Desk-Transfer-ID'] = String(uploadId); }
       init.body = body;
     } else if (body !== undefined) {
       init.headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(body);
     }
-    var response = uploadId !== undefined && !connectorAccess ? uploadLocalFile(url, init) : fetch(url, init);
-    return response.then(function (response) {
+    var pending = uploadId !== undefined && !connectorAccess ? uploadLocalFile(url, init) : fetch(url, init);
+    return pending.then(async function (response) {
       var type = response.headers.get('Content-Type') || '';
       if (binaryResponse && response.ok) {
         if (type !== 'application/octet-stream' || !response.body) {
@@ -440,24 +435,22 @@
         }
         return response.body;
       }
-      var parse = type.indexOf('application/json') === 0 ? response.json() : Promise.resolve(null);
-      return parse.then(function (payload) {
-        if (!response.ok) {
-          var error = new Error(apiError(payload, 'HTTP ' + response.status));
-          error.status = response.status;
-          error.csrfRejected = response.status === 400 && payload && payload.error &&
-            payload.error.code === 'invalid_request' && payload.error.retryable === true &&
-            payload.error.details && payload.error.details.stage === 'csrf' &&
-            payload.error.details.field === 'x-csrf-token';
-          if (response.status === 401 && connectionWanted) { expireAccess(); }
-          throw error;
-        }
-        if (payload && payload.data && url.indexOf(access + '/') === 0) {
-          Object.defineProperty(payload.data, 'accessInstance', {value: response.headers.get('x-access-instance') || ''});
-        }
-        return payload ? payload.data : null;
-      });
+      var payload = type.startsWith('application/json') ? await response.json() : null;
+      if (!response.ok) {
+        var rejection = payload?.error;
+        var error = new Error(rejection?.message || 'HTTP ' + response.status);
+        error.status = response.status;
+        error.csrfRejected = response.status === 400 && rejection?.code === 'invalid_request' &&
+          rejection.retryable === true && rejection.details?.stage === 'csrf' && rejection.details.field === 'x-csrf-token';
+        if (response.status === 401 && connectionWanted) { expireAccess(); }
+        throw error;
+      }
+      if (payload?.data && url.startsWith(access + '/')) { bindInstance(payload.data, response); }
+      return payload ? payload.data : null;
     });
+  }
+  function bindInstance(data, response) {
+    Object.defineProperty(data, 'accessInstance', {value: response.headers.get('x-access-instance') || ''});
   }
 
   function showLogin(show) {
@@ -470,46 +463,40 @@
     document.body.classList.toggle('login-required', show);
   }
 
-  function bootstrap() {
-    return fetch(access + '/bootstrap/?mode=cookie', { credentials: 'same-origin' })
-      .then(function (r) { return r.json(); })
-      .then(function (payload) {
-        if (!payload || payload.v !== 2 || !payload.data) { throw new Error('bootstrap failed'); }
-        state.csrf = payload.data.preauth_csrf;
-        return payload.data;
-      });
+  async function bootstrap() {
+    var response = await fetch(access + '/bootstrap/?mode=cookie', { credentials: 'same-origin' });
+    var payload = await response.json();
+    if (payload?.v !== 2 || !payload.data) { throw new Error('bootstrap failed'); }
+    state.csrf = payload.data.preauth_csrf;
   }
 
-  function login(credential, recovering, signal) {
-    return (connectorAccess ? Promise.resolve() : bootstrap()).then(function () {
-      return request('POST', access + '/login/', { credential: credential, access_mode: 'cookie' }, signal);
-    }).then(function (info) {
-      if (signal) { signal.throwIfAborted(); }
+  async function login(credential, recovering, signal) {
+    try {
+      await (connectorAccess ? undefined : bootstrap());
+      var info = await request('POST', access + '/login/', { credential, access_mode: 'cookie' }, signal);
+      signal?.throwIfAborted();
       state.csrf = info.csrf_token;
-      window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
-      window[productId + '-desk-diagnostics'].csrf = info.csrf_token;
+      (window[productId + '-desk-diagnostics'] ||= {}).csrf = info.csrf_token;
       if (connectorAccess) { viewerRecoveryCredential = credential; }
       el('credential').value = '';
       if (recovering) { stopViewerTransportRecovery(); }
-      return afterLogin(info);
-    }).catch(function (error) {
+      return await afterLogin(info);
+    } catch (error) {
       if (recovering && transportRecoveryPending) { throw error; }
       el('login-error').textContent = error.message;
       showLogin(true);
       throw error;
-    });
+    }
   }
 
-  function loadSession() {
-    return fetch(access + '/session/', { credentials: 'same-origin' }).then(function (response) {
-      if (response.status === 401) { return null; }
-      return response.json().then(function (payload) {
-        if (!response.ok) { return null; }
-        Object.defineProperty(payload.data, 'accessInstance', {value: response.headers.get('x-access-instance') || ''});
-        state.csrf = payload.data.csrf_token;
-        return payload.data;
-      });
-    });
+  async function loadSession() {
+    var response = await fetch(access + '/session/', { credentials: 'same-origin' });
+    if (response.status === 401) { return null; }
+    var payload = await response.json();
+    if (!response.ok) { return null; }
+    bindInstance(payload.data, response);
+    state.csrf = payload.data.csrf_token;
+    return payload.data;
   }
 
   // 按服务端能力裁剪 UI：不支持的控件隐藏，而不是点了才报错。
@@ -526,7 +513,7 @@
     state.codecReductionSupported = (data.supported_features || []).includes('desk.video.codecs.reduce');
     state.capabilities = data.capabilities || null;
     var caps = state.capabilities || {};
-    var __diag = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+    var __diag = window[productId + '-desk-diagnostics'] ||= {};
     __diag.capabilities = caps;
     __diag.mediaReopenSupported = state.mediaReopenSupported;
     extensions.applyCapabilities(caps);
@@ -711,7 +698,7 @@
       if (transportRecoveryPending || !connectionWanted) { return; }
     }
     var now = performance.now();
-    var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+    var diagnostic = window[productId + '-desk-diagnostics'] ||= {};
     diagnostic.lastReconnectReason = reason || 'other';
     diagnostic.lastReconnectPongAgeMs = now - lastPong;
     if (!unexpected || (streamOpenedAt !== null && now - streamOpenedAt >= 10000)) {
@@ -827,7 +814,7 @@
     state.inputController = new AbortController();
     state.frameWidth = 0;
     state.frameHeight = 0;
-    var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+    var diagnostic = window[productId + '-desk-diagnostics'] ||= {};
     diagnostic.sessionId = state.sessionId;
     diagnostic.sessionCreations = (diagnostic.sessionCreations || 0) + 1;
     diagnostic.readOnly = state.readonly;
@@ -858,11 +845,37 @@
     }
     throw new Error('等待数据流超时');
   }
+  function deskSocket(url, protocols) {
+    var origin = window[`${productId}-viewer`]?.origin ?? location.origin;
+    return new WebSocket(new URL(url, origin).toString().replace(/^http/, 'ws'), protocols);
+  }
+  function waitForSocket(socket, channel, generation, signal, onOpen, onClose) {
+    var label = channel === 'events' ? '事件通道' : '数据流';
+    return new Promise(function (resolve, reject) {
+      var opened = false;
+      function cancelled() { socket.close(); reject(new DOMException('连接已取消', 'AbortError')); }
+      signal.addEventListener('abort', cancelled, {once: true});
+      socket.onopen = function () {
+        signal.removeEventListener('abort', cancelled);
+        if (state[channel] !== socket || generation !== connectionGeneration) { cancelled(); return; }
+        opened = true;
+        onOpen();
+        resolve();
+      };
+      socket.onclose = function () {
+        signal.removeEventListener('abort', cancelled);
+        reject(new Error(label + '已关闭'));
+        if (state[channel] === socket) { onClose(opened); }
+      };
+      socket.onerror = function () { reject(new Error(label + '连接失败')); };
+      if (signal.aborted) { cancelled(); }
+    });
+  }
   async function openEvents(url, generation, signal) {
     var ticket = await request('POST', api + '/sessions/' + state.sessionId + '/stream-tickets/', {channel: 'events'}, signal);
     ensureGeneration(generation);
     if (signal.aborted) { throw new DOMException('连接已取消', 'AbortError'); }
-    var socket = new WebSocket(new URL(url, window[`${productId}-viewer`]?.origin ?? location.origin).toString().replace(/^http/, 'ws'), ['raccess.business.v2', 'raccess.ticket.' + ticket.ticket]);
+    var socket = deskSocket(url, ['raccess.business.v2', 'raccess.ticket.' + ticket.ticket]);
     state.events = socket;
     socket.onmessage = function (event) {
       if (state.events !== socket || generation !== connectionGeneration) { return; }
@@ -871,23 +884,8 @@
       if (data.type === 'pong') { observePong(data); return; }
       if (data.type === 'session.closed' || (data.type === 'session.state' && ['closed', 'failed'].includes((data.payload || {}).state))) { restartConnection(true, 'session_closed'); }
     };
-    await new Promise(function (resolve, reject) {
-      function cancelled() { socket.close(); reject(new DOMException('连接已取消', 'AbortError')); }
-      signal.addEventListener('abort', cancelled, {once: true});
-      socket.onopen = function () {
-        signal.removeEventListener('abort', cancelled);
-        if (state.events !== socket || generation !== connectionGeneration) { socket.close(); reject(new DOMException('连接已取消', 'AbortError')); return; }
-        lastPong = performance.now();
-        resolve();
-      };
-      socket.onclose = function () {
-        signal.removeEventListener('abort', cancelled);
-        reject(new Error('事件通道已关闭'));
-        if (state.events === socket) { restartConnection(true, 'events_closed'); }
-      };
-      socket.onerror = function () { reject(new Error('事件通道连接失败')); };
-      if (signal.aborted) { cancelled(); }
-    });
+    await waitForSocket(socket, 'events', generation, signal,
+      () => { lastPong = performance.now(); }, () => restartConnection(true, 'events_closed'));
   }
   function observePong(control) {
     lastPong = performance.now();
@@ -913,36 +911,36 @@
         protocols.push('raccess.media-reset-fence.v1');
       }
     }
-    var ws = new WebSocket(new URL(url, window[`${productId}-viewer`]?.origin ?? location.origin).toString().replace(/^http/, 'ws'), protocols);
-    var opened = false;
+    var ws = deskSocket(url, protocols);
     state.stream = ws;
     state.waitingKey = true;
     ws.binaryType = 'arraybuffer';
+    function currentStream() { return state.stream === ws && generation === connectionGeneration; }
     ws.addEventListener('mediafence', function (event) {
-      if (state.stream === ws && generation === connectionGeneration) {
+      if (currentStream()) {
         state.videoRecovering = true;
         resetDecoder();
         event.preventDefault();
       }
     });
     ws.addEventListener('mediareset', function () {
-      if (state.stream === ws && generation === connectionGeneration) {
-        var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+      if (currentStream()) {
+        var diagnostic = window[productId + '-desk-diagnostics'] ||= {};
         diagnostic.mediaEpoch = ws.mediaEpoch;
         diagnostic.mediaResets = (diagnostic.mediaResets || 0) + 1;
         resetDecoder();
       }
     });
     ws.addEventListener('mediagap', function (event) {
-      if (state.stream === ws && generation === connectionGeneration) {
-        var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+      if (currentStream()) {
+        var diagnostic = window[productId + '-desk-diagnostics'] ||= {};
         diagnostic.mediaGaps = (diagnostic.mediaGaps || 0) + 1;
         diagnostic.lastMediaGap = event.detail?.reason || 'unknown';
         refreshVideo();
       }
     });
     ws.onmessage = function (event) {
-      if (state.stream !== ws || generation !== connectionGeneration) { return; }
+      if (!currentStream()) { return; }
       if (typeof event.data === 'string') {
         var control;
         try { control = JSON.parse(event.data); } catch { say('无效的视频控制消息', true); return; }
@@ -957,18 +955,13 @@
         }
         return;
       }
-      var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+      var diagnostic = window[productId + '-desk-diagnostics'] ||= {};
       diagnostic.binaryMessages = (diagnostic.binaryMessages || 0) + 1;
       handleFrame(new Uint8Array(event.data));
     };
-    try { await new Promise(function (resolve, reject) {
-      function cancelled() { ws.close(); reject(new DOMException('连接已取消', 'AbortError')); }
-      signal.addEventListener('abort', cancelled, {once: true});
-      ws.onopen = function () {
-        signal.removeEventListener('abort', cancelled);
-        if (state.stream !== ws || generation !== connectionGeneration) { ws.close(); reject(new DOMException('连接已取消', 'AbortError')); return; }
-        opened = true;
-        var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+    try {
+      await waitForSocket(ws, 'stream', generation, signal, function () {
+        var diagnostic = window[productId + '-desk-diagnostics'] ||= {};
         diagnostic.mediaLane = ws.media === true;
         diagnostic.mediaCarrierGeneration = ws.mediaCarrierGeneration || 0;
         traceMediaRecovery('stream_open', ws);
@@ -980,21 +973,13 @@
         updateReadonlyControl();
         if (!state.readonly) { clipboard.start(); }
         chat.start();
-        resolve();
-      };
-      ws.onclose = function () {
-        signal.removeEventListener('abort', cancelled);
-        reject(new Error('数据流已关闭'));
-        if (state.stream === ws) {
-          if (ws.media) { if (opened) { recoverMediaStream(url, generation); } }
-          else { restartConnection(true, 'stream_closed'); }
-        }
-      };
-      ws.onerror = function () { reject(new Error('数据流连接失败')); };
-      if (signal.aborted) { cancelled(); }
-    }); } catch (error) {
-      if (ws.media && !reliableOnly && !signal.aborted && generation === connectionGeneration && state.stream === ws) {
-        var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+      }, function (opened) {
+        if (!ws.media) { restartConnection(true, 'stream_closed'); }
+        else if (opened) { recoverMediaStream(url, generation); }
+      });
+    } catch (error) {
+      if (ws.media && !reliableOnly && !signal.aborted && currentStream()) {
+        var diagnostic = window[productId + '-desk-diagnostics'] ||= {};
         diagnostic.mediaFallbacks = (diagnostic.mediaFallbacks || 0) + 1;
         disableMediaCarrier(ws);
         state.stream = null; ws.close(); resetDecoder();
@@ -1036,7 +1021,7 @@
   }
 
   function traceMediaRecovery(phase, stream) {
-    var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+    var diagnostic = window[productId + '-desk-diagnostics'] ||= {};
     var timeline = diagnostic.mediaTimeline = diagnostic.mediaTimeline || [];
     if (timeline.length >= 64) { timeline.shift(); }
     timeline.push({phase: phase, atMs: performance.now(), media: stream?.media === true,
@@ -1081,7 +1066,7 @@
         WebSocket.mediaGeneration > (state.stream.mediaCarrierGeneration || 0)) { preferMedia = true; }
     traceMediaRecovery(preferMedia ? 'upgrade_start' : 'fallback_start', state.stream);
     var controller = mediaRecoveryController = new AbortController();
-    var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+    var diagnostic = window[productId + '-desk-diagnostics'] ||= {};
     if (preferMedia) {
       mediaUpgradeAttempted = true;
       diagnostic.mediaUpgradeAttempts = (diagnostic.mediaUpgradeAttempts || 0) + 1;
@@ -1165,132 +1150,93 @@
     return [result, offset];
   }
   function fields(bytes) {
-    var out = [], offset = 0;
+    const out = [];
+    let offset = 0;
     while (offset < bytes.length) {
-      var tag;
-      var pair = readVarint(bytes, offset);
-      tag = pair[0]; offset = pair[1];
-      var field = Math.floor(tag / 8), wire = tag & 7;
+      const [tag, next] = readVarint(bytes, offset);
+      const field = Math.floor(tag / 8), wire = tag & 7;
       if (field < 1 || field > 536870911) { throw new Error('invalid protobuf field'); }
-      if (wire === 0) { var value = readVarint(bytes, offset); offset = value[1]; out.push([field, 0, value[0]]); }
-      else if (wire === 2) {
-        var len = readVarint(bytes, offset); offset = len[1];
-        if (len[0] > bytes.length - offset) { throw new Error('truncated protobuf field'); }
-        out.push([field, 2, bytes.subarray(offset, offset + len[0])]); offset += len[0];
-      }
-      else if (wire === 1 || wire === 5) {
-        offset += wire === 1 ? 8 : 4;
+      if (wire === 0 || wire === 2) {
+        const [value, start] = readVarint(bytes, next);
+        offset = wire === 0 ? start : start + value;
         if (offset > bytes.length) { throw new Error('truncated protobuf field'); }
-      }
-      else { throw new Error('unsupported wire type ' + wire); }
+        out.push([field, wire, wire === 0 ? value : bytes.subarray(start, offset)]);
+      } else if (wire === 1 || wire === 5) {
+        offset = next + (wire === 1 ? 8 : 4);
+        if (offset > bytes.length) { throw new Error('truncated protobuf field'); }
+      } else { throw new Error('unsupported wire type ' + wire); }
     }
     return out;
+  }
+  function singularFields(bytes, ...wires) {
+    const values = [];
+    for (const [field, wire, value] of fields(bytes)) {
+      if (field <= wires.length && wires[field - 1] === wire) { values[field - 1] = value; }
+    }
+    return values;
   }
   function decodeMessageFields(messageBytes) {
     // Message 的 oneof：video_frame = 6、cursor_data = 12、cursor_position = 13。
     var result = { video: null, cursorData: null, cursorPosition: null, audio: null, audioFormat: null };
     var top;
     try { top = fields(messageBytes); } catch { return result; }
-    top.forEach(function (entry) {
-      if (entry[1] !== 2) { return; }
-      if (entry[0] === 6) { result.video = decodeVideoFrame(entry[2]); }
-      else if (entry[0] === 12) { result.cursorData = decodeCursorData(entry[2]); }
-      else if (entry[0] === 13) { result.cursorPosition = decodeCursorPosition(entry[2]); }
-      else if (entry[0] === 11) { result.audio = entry[2]; }
-      else if (entry[0] === 19) {
-        fields(entry[2]).forEach(function (m) { if (m[0] === 8 && m[1] === 2) { result.audioFormat = m[2]; } });
+    for (const [field, wire, value] of top) {
+      if (wire !== 2) { continue; }
+      if (field === 6) { result.video = decodeVideoFrame(value); }
+      else if (field === 12) { result.cursorData = decodeCursorData(value); }
+      else if (field === 13) { result.cursorPosition = decodeCursorPosition(value); }
+      else if (field === 11) { result.audio = value; }
+      else if (field === 19) {
+        for (const [id, type, format] of fields(value)) {
+          if (id === 8 && type === 2) { result.audioFormat = format; }
+        }
       }
-    });
+    }
     return result;
   }
 
   function decodeVideoFrame(video) {
     // Repeated records may split one picture's parameter sets and payload.
     // The host separates distinct pictures before assigning fetch/ACK identities.
-    var encoded = null, format = null;
-    var formats = {6: 'vp9', 10: 'h264', 11: 'hevc', 12: 'vp8', 13: 'av1'};
-    fields(video).forEach(function (entry) {
-      if (formats[entry[0]] && entry[1] === 2) {
-        if (encoded) { throw new Error('ambiguous video format'); }
-        encoded = entry[2]; format = formats[entry[0]];
-      }
-    });
+    const formats = {6: 'vp9', 10: 'h264', 11: 'hevc', 12: 'vp8', 13: 'av1'};
+    let encoded, format;
+    for (const [field, wire, value] of fields(video)) {
+      if (wire !== 2 || !formats[field]) { continue; }
+      if (encoded) { throw new Error('ambiguous video format'); }
+      encoded = value;
+      format = formats[field];
+    }
     if (!encoded || !['h264', 'hevc', 'av1'].includes(format)) { return null; }
-    var chunks = [];
-    var key = false;
-    var pts = null;
-    fields(encoded).forEach(function (entry) {
-      if (entry[0] !== 1 || entry[1] !== 2) { return; }
-      var data = null;
-      var frameKey = false;
-      var framePts = 0;
-      fields(entry[2]).forEach(function (inner) {
-        if (inner[0] === 1 && inner[1] === 2) { data = inner[2]; }
-        else if (inner[0] === 2 && inner[1] === 0) { frameKey = inner[2] !== 0; }
-        else if (inner[0] === 3 && inner[1] === 0) { framePts = inner[2] || 0; }
-      });
-      if (data && data.length) {
-        if (pts !== null && pts !== framePts) { throw new Error('multiple video pictures require separate messages'); }
-        chunks.push(data);
-        key = key || frameKey;
-        pts = framePts;
-      }
-    });
-    if (chunks.length === 0) { return null; }
-    var total = chunks.reduce(function (sum, chunk) { return sum + chunk.length; }, 0);
-    var merged = new Uint8Array(total);
-    var offset = 0;
-    chunks.forEach(function (chunk) {
-      merged.set(chunk, offset);
+    const chunks = [];
+    let key = false, pts = null, total = 0;
+    for (const [field, wire, piece] of fields(encoded)) {
+      if (field !== 1 || wire !== 2) { continue; }
+      const [data, frameKey = 0, framePts = 0] = singularFields(piece, 2, 0, 0);
+      if (!data?.length) { continue; }
+      if (pts !== null && pts !== framePts) { throw new Error('multiple video pictures require separate messages'); }
+      chunks.push(data);
+      total += data.length;
+      key ||= frameKey !== 0;
+      pts = framePts;
+    }
+    if (!total) { return null; }
+    const data = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      data.set(chunk, offset);
       offset += chunk.length;
-    });
-    var config = videoConfig(merged, format);
-    return {
-      format: format,
-      data: merged,
-      key: key,
-      pts: pts,
-      width: config ? config.width : 0,
-      height: config ? config.height : 0,
-    };
+    }
+    const config = videoConfig(data, format);
+    return {format, data, key, pts, width: config ? config.width : 0, height: config ? config.height : 0};
   }
 
   // 从 SPS 解析宽高（仅覆盖 emulation-prevention 之后的 exp-golomb 头部）。
   function dimensionsFromSps(sps) {
     if (!sps || sps.length < 8) { return null; }
     // 跳过 NAL 头 (1) + profile/constraints/level (3)。
-    var bytes = [];
-    for (var i = 4; i < sps.length; i += 1) {
-      if (i + 2 < sps.length && sps[i] === 0 && sps[i + 1] === 0 && sps[i + 2] === 3) {
-        bytes.push(sps[i], sps[i + 1]);
-        i += 2;
-      } else {
-        bytes.push(sps[i]);
-      }
-    }
-    var bitPos = 0;
-    function readBit() {
-      var byteIndex = bitPos >> 3;
-      if (byteIndex >= bytes.length) { throw new Error('sps eof'); }
-      var bit = (bytes[byteIndex] >> (7 - (bitPos & 7))) & 1;
-      bitPos += 1;
-      return bit;
-    }
-    function readBits(count) {
-      var value = 0;
-      for (var i = 0; i < count; i += 1) { value = value * 2 + readBit(); }
-      return value;
-    }
-    function readUe() {
-      var zeros = 0;
-      while (readBit() === 0) {
-        zeros += 1;
-        if (zeros > 31) { throw new Error('sps bad'); }
-      }
-      return (Math.pow(2, zeros) - 1) + readBits(zeros);
-    }
+    var bits = spsBits(sps, 4);
     function readSe() {
-      var value = readUe();
+      var value = bits.ue();
       var magnitude = Math.ceil(value / 2);
       return (value % 2 === 1) ? magnitude : -magnitude;
     }
@@ -1298,17 +1244,17 @@
       var profileIdc = sps[1];
       var chromaFormatIdc = 1;
       var separateColourPlane = 0;
-      readUe(); // seq_parameter_set_id
+      bits.ue(); // seq_parameter_set_id
       if ([100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135].indexOf(profileIdc) >= 0) {
-        chromaFormatIdc = readUe();
-        if (chromaFormatIdc === 3) { separateColourPlane = readBit(); }
-        readUe(); // bit_depth_luma_minus8
-        readUe(); // bit_depth_chroma_minus8
-        readBit(); // qpprime_y_zero_transform_bypass_flag
-        if (readBit()) {
+        chromaFormatIdc = bits.ue();
+        if (chromaFormatIdc === 3) { separateColourPlane = bits.read(1); }
+        bits.ue(); // bit_depth_luma_minus8
+        bits.ue(); // bit_depth_chroma_minus8
+        bits.read(1); // qpprime_y_zero_transform_bypass_flag
+        if (bits.read(1)) {
           var lists = (chromaFormatIdc !== 3) ? 8 : 12;
           for (var i = 0; i < lists; i += 1) {
-            if (readBit()) {
+            if (bits.read(1)) {
               var size = (i < 6) ? 16 : 64;
               var last = 8;
               for (var j = 0; j < size; j += 1) {
@@ -1318,27 +1264,27 @@
           }
         }
       }
-      readUe(); // log2_max_frame_num_minus4
-      var pocType = readUe();
+      bits.ue(); // log2_max_frame_num_minus4
+      var pocType = bits.ue();
       if (pocType === 0) {
-        readUe();
+        bits.ue();
       } else if (pocType === 1) {
-        readBit();
+        bits.read(1);
         readSe();
         readSe();
-        var cycle = readUe();
+        var cycle = bits.ue();
         for (var i = 0; i < cycle; i += 1) { readSe(); }
       }
-      readUe(); // max_num_ref_frames
-      readBit(); // gaps_in_frame_num_value_allowed_flag
-      var widthMbs = readUe() + 1;
-      var heightMapUnits = readUe() + 1;
-      var frameMbsOnly = readBit();
-      if (!frameMbsOnly) { readBit(); }
-      readBit(); // direct_8x8_inference_flag
+      bits.ue(); // max_num_ref_frames
+      bits.read(1); // gaps_in_frame_num_value_allowed_flag
+      var widthMbs = bits.ue() + 1;
+      var heightMapUnits = bits.ue() + 1;
+      var frameMbsOnly = bits.read(1);
+      if (!frameMbsOnly) { bits.read(1); }
+      bits.read(1); // direct_8x8_inference_flag
       var crop = [0, 0, 0, 0];
-      if (readBit()) {
-        crop = [readUe(), readUe(), readUe(), readUe()];
+      if (bits.read(1)) {
+        crop = [bits.ue(), bits.ue(), bits.ue(), bits.ue()];
       }
       var chromaArrayType = separateColourPlane ? 0 : chromaFormatIdc;
       var subWidth = (chromaArrayType === 0) ? 1 : ((chromaArrayType === 3) ? 1 : 2);
@@ -1355,27 +1301,13 @@
 
   function decodeCursorData(bytes) {
     // CursorData: id=1(uint64), hotx=2(sint32), hoty=3, width=4, height=5, colors=6(bytes)
-    var data = { id: 0, hotx: 0, hoty: 0, width: 0, height: 0, colors: null };
-    fields(bytes).forEach(function (entry) {
-      var value = entry[2];
-      if (entry[0] === 1 && entry[1] === 0) { data.id = typeof value === 'number' ? value : 0; }
-      else if (entry[0] === 2 && entry[1] === 0) { data.hotx = zigzag(value); }
-      else if (entry[0] === 3 && entry[1] === 0) { data.hoty = zigzag(value); }
-      else if (entry[0] === 4 && entry[1] === 0) { data.width = value; }
-      else if (entry[0] === 5 && entry[1] === 0) { data.height = value; }
-      else if (entry[0] === 6 && entry[1] === 2) { data.colors = value; }
-    });
-    return data;
+    const [id = 0, hotx = 0, hoty = 0, width = 0, height = 0, colors = null] = singularFields(bytes, 0, 0, 0, 0, 0, 2);
+    return {id, hotx: zigzag(hotx), hoty: zigzag(hoty), width, height, colors};
   }
 
   function decodeCursorPosition(bytes) {
-    var position = { x: 0, y: 0 };
-    fields(bytes).forEach(function (entry) {
-      if (entry[1] !== 0) { return; }
-      if (entry[0] === 1) { position.x = zigzag(entry[2]); }
-      else if (entry[0] === 2) { position.y = zigzag(entry[2]); }
-    });
-    return position;
+    const [horizontal = 0, vertical = 0] = singularFields(bytes, 0, 0);
+    return {x: zigzag(horizontal), y: zigzag(vertical)};
   }
 
   // protobuf sint32 使用 zigzag 编码。
@@ -1440,37 +1372,6 @@
     return 'avc1.' + hex(profile) + hex(constraints) + hex(level);
   }
 
-  function findSps(annexB) {
-    var i = 0;
-    while (i + 4 <= annexB.length) {
-      if (annexB[i] === 0 && annexB[i + 1] === 0 && annexB[i + 2] === 1) {
-        var nal = annexB[i + 3] & 0x1f;
-        if (nal === 7) {
-          var end = annexB.length;
-          for (var j = i + 3; j + 3 < annexB.length; j += 1) {
-            if (annexB[j] === 0 && annexB[j + 1] === 0 && annexB[j + 2] === 1) { end = j; break; }
-          }
-          return annexB.subarray(i + 3, end);
-        }
-        i += 3;
-      } else if (i + 5 <= annexB.length && annexB[i] === 0 && annexB[i + 1] === 0 &&
-                 annexB[i + 2] === 0 && annexB[i + 3] === 1) {
-        var nal4 = annexB[i + 4] & 0x1f;
-        if (nal4 === 7) {
-          var end4 = annexB.length;
-          for (var k = i + 4; k + 3 < annexB.length; k += 1) {
-            if (annexB[k] === 0 && annexB[k + 1] === 0 && annexB[k + 2] === 1) { end4 = k; break; }
-          }
-          return annexB.subarray(i + 4, end4);
-        }
-        i += 4;
-      } else {
-        i += 1;
-      }
-    }
-    return null;
-  }
-
   function videoBits(bytes) {
     var position = 0;
     return {
@@ -1494,30 +1395,41 @@
     };
   }
 
+  function spsBits(data, offset) {
+    var rbsp = [];
+    for (var index = offset; index < data.length; index += 1) {
+      if (index >= offset + 2 && data[index] === 3 && data[index - 1] === 0 && data[index - 2] === 0) { continue; }
+      rbsp.push(data[index]);
+    }
+    return videoBits(rbsp);
+  }
+
+  function findSps(data, hevc = false) {
+    function prefixAt(index) {
+      if (data[index] !== 0 || data[index + 1] !== 0) { return 0; }
+      if (data[index + 2] === 1) { return 3; }
+      return hevc && data[index + 2] === 0 && data[index + 3] === 1 ? 4 : 0;
+    }
+    var header = hevc ? 2 : 1;
+    for (var index = 0; index + 3 + header <= data.length; index += 1) {
+      var prefix = prefixAt(index);
+      if (!prefix) { continue; }
+      var start = index + prefix;
+      if (hevc ? ((data[start] >> 1) & 63) !== 33 : (data[start] & 31) !== 7) { continue; }
+      if (hevc && (data[start] & 128 || !(data[start + 1] & 7))) { return null; }
+      for (var end = start + header; end + (hevc ? 2 : 3) < data.length; end += 1) {
+        if (prefixAt(end)) { return data.subarray(start, end); }
+      }
+      return data.subarray(start);
+    }
+    return null;
+  }
+
   function hevcConfig(data) {
     try {
-      var sps = null;
-      for (var i = 0; i + 4 < data.length; i += 1) {
-        var prefix = data[i] === 0 && data[i + 1] === 0 ?
-          (data[i + 2] === 1 ? 3 : data[i + 2] === 0 && data[i + 3] === 1 ? 4 : 0) : 0;
-        if (!prefix) { continue; }
-        var start = i + prefix;
-        if (((data[start] >> 1) & 63) !== 33) { continue; }
-        var end = data.length;
-        for (var j = start + 2; j + 2 < data.length; j += 1) {
-          if (data[j] === 0 && data[j + 1] === 0 &&
-              (data[j + 2] === 1 || data[j + 2] === 0 && data[j + 3] === 1)) { end = j; break; }
-        }
-        if (data[start] & 128 || !(data[start + 1] & 7)) { return null; }
-        sps = data.subarray(start + 2, end); break;
-      }
+      var sps = findSps(data, true);
       if (!sps) { return null; }
-      var rbsp = [];
-      for (var k = 0; k < sps.length; k += 1) {
-        if (k >= 2 && sps[k] === 3 && sps[k - 1] === 0 && sps[k - 2] === 0) { continue; }
-        rbsp.push(sps[k]);
-      }
-      var bits = videoBits(rbsp); bits.skip(4);
+      var bits = spsBits(sps, 2); bits.skip(4);
       var layers = bits.read(3); bits.skip(1);
       var profile = bits.read(8), compatibility = bits.read(32), reversed = 0;
       for (var n = 0; n < 32; n += 1) { reversed = reversed * 2 + (compatibility & 1); compatibility = Math.floor(compatibility / 2); }
@@ -1676,18 +1588,18 @@
     function currentDecoder() {
       return generation === state.decoderGeneration && state.stream === stream;
     }
-    var __diag = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+    var __diag = window[productId + '-desk-diagnostics'] ||= {};
     __diag.codecConfigured = codec;
     __diag.codecSupported = null;
     __diag.codecSupportCheckFailed = false;
     window.VideoDecoder.isConfigSupported(config).then(function (result) {
       if (!currentDecoder()) { return; }
-      var __obs = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+      var __obs = window[productId + '-desk-diagnostics'] ||= {};
       __obs.codecSupported = !!result.supported;
       if (!result.supported) { say('浏览器不支持 ' + codec + ' 解码', true); }
     }).catch(function () {
       if (!currentDecoder()) { return; }
-      var __obs = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+      var __obs = window[productId + '-desk-diagnostics'] ||= {};
       __obs.codecSupportCheckFailed = true;
     });
     state.decoder = new window.VideoDecoder({
@@ -1697,7 +1609,7 @@
           var pts = Math.round(frame.timestamp / 1000);
           var submitted = state.submitted.get(pts);
           state.submitted.delete(pts);
-          var __obs = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+          var __obs = window[productId + '-desk-diagnostics'] ||= {};
           __obs.decodedFrames = (__obs.decodedFrames || 0) + 1;
           if (!stream.deskFirstDecoded) { stream.deskFirstDecoded = true; traceMediaRecovery('first_decoded', stream); }
           __obs.decodedMediaLane = stream.media === true;
@@ -1731,7 +1643,7 @@
           if (!state.softwareDecoderCodecs) { state.softwareDecoderCodecs = Object.create(null); }
           state.softwareDecoderCodecs[codec] = true;
         }
-        var __obs = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+        var __obs = window[productId + '-desk-diagnostics'] ||= {};
         __obs.decodeErrors = (__obs.decodeErrors || 0) + 1;
         __obs.lastDecodeError = String(error && error.message);
         say('解码失败：' + error.message, true);
@@ -1748,7 +1660,7 @@
             if (state.stream === stream) { refreshVideo(); }
           }).catch(function (failure) {
             if (state.sessionId !== session) { return; }
-            var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+            var diagnostic = window[productId + '-desk-diagnostics'] ||= {};
             diagnostic.codecReductionFailed = true;
             say('视频格式降级失败：' + failure.message, true);
           });
@@ -1767,7 +1679,7 @@
       // 同一条业务流里既有视频帧也有光标消息，按字段区分。
       var parsed = decodeMessageFields(bytes);
       extensions.consume(parsed, fields);
-      var __obs = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+      var __obs = window[productId + '-desk-diagnostics'] ||= {};
       if (parsed.video) { __obs.videoMessages = (__obs.videoMessages || 0) + 1; }
       if (parsed.cursorData) { __obs.cursorDataMessages = (__obs.cursorDataMessages || 0) + 1; }
       if (parsed.cursorPosition) {
@@ -1816,7 +1728,7 @@
         data: frame.data
       }));
     } catch (e) {
-      var __obs = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+      var __obs = window[productId + '-desk-diagnostics'] ||= {};
       __obs.chunkErrors = (__obs.chunkErrors || 0) + 1;
       __obs.lastChunkError = String(e && e.message);
       say('提交解码失败：' + e.message, true);
@@ -1847,7 +1759,7 @@
   setInterval(function () {
     var now = performance.now();
     var elapsed = (now - state.stats.since) / 1000;
-    var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+    var diagnostic = window[productId + '-desk-diagnostics'] ||= {};
     diagnostic.fps = state.stats.frames / elapsed;
     diagnostic.decodeOutputGaps = videoOutputSummary(now);
     diagnostic.bitrateMbps = state.stats.bytes * 8 / elapsed / 1000000;
@@ -1915,14 +1827,17 @@
     cleanupTail = cleanupTail.then(function () { return deleteSession(id); });
     return cleanupTail;
   }
-  function stopConnection() {
-    chat.clear();
+  function cancelConnectionAttempts() {
     connectionWanted = false;
     viewerRecoveryCredential = '';
     stopViewerTransportRecovery();
     connectionGeneration += 1;
     clearTimeout(reconnectTimer);
     if (connectionController) { connectionController.abort(); }
+  }
+  function stopConnection() {
+    chat.clear();
+    cancelConnectionAttempts();
     return disconnect();
   }
   function expireAccess() {
@@ -1963,12 +1878,7 @@
     var id = state.sessionId;
     // 卸载期间必须同步发出keepalive请求，不能排队等锁/前置GET。
     if (id) { rawRequest('DELETE', api + '/sessions/' + id + '/').catch(function () {}); }
-    connectionWanted = false;
-    viewerRecoveryCredential = '';
-    stopViewerTransportRecovery();
-    connectionGeneration += 1;
-    clearTimeout(reconnectTimer);
-    if (connectionController) { connectionController.abort(); }
+    cancelConnectionAttempts();
     chat.clear();
     teardown();
   }
@@ -2103,31 +2013,24 @@
     var y = Math.round((event.clientY - rect.top) * (canvas.height / rect.height));
     return { x: Math.max(0, Math.min(canvas.width, x)), y: Math.max(0, Math.min(canvas.height, y)) };
   }
-  function mouseMask(kind, button) {
-    var bits = { left: 0x01, right: 0x02, middle: 0x04, back: 0x08, forward: 0x10 }[button] || 0;
-    return (bits << 3) | kind;
+  const mouseButtons = [0x01, 0x04, 0x02, 0x08, 0x10];
+  function sendPointer(event, kind) {
+    const mask = kind ? (mouseButtons[event.button] << 3) | kind : 0;
+    sendInput({ type: 'mouse', mask, ...canvasPoint(event) });
   }
-
   canvas.addEventListener('mousemove', function (event) {
     if (event.buttons === 0 && event.movementX === 0 && event.movementY === 0) { return; }
-    var point = canvasPoint(event);
-    sendInput({ type: 'mouse', mask: 0, x: point.x, y: point.y });
+    sendPointer(event, 0);
   });
   canvas.addEventListener('mousedown', function (event) {
     if (state.readonly || state.modePending) { return; }
     resetControlCopy();
     flushDeferredMeta();
     canvas.focus({preventScroll: true});
-    var names = { 0: 'left', 1: 'middle', 2: 'right', 3: 'back', 4: 'forward' };
-    var point = canvasPoint(event);
-    sendInput({ type: 'mouse', mask: mouseMask(1, names[event.button]), x: point.x, y: point.y });
+    sendPointer(event, 1);
     event.preventDefault();
   });
-  canvas.addEventListener('mouseup', function (event) {
-    var names = { 0: 'left', 1: 'middle', 2: 'right', 3: 'back', 4: 'forward' };
-    var point = canvasPoint(event);
-    sendInput({ type: 'mouse', mask: mouseMask(2, names[event.button]), x: point.x, y: point.y });
-  });
+  canvas.addEventListener('mouseup', event => sendPointer(event, 2));
   canvas.addEventListener('contextmenu', function (event) { event.preventDefault(); });
   canvas.addEventListener('wheel', function (event) {
     if (state.readonly) { return; }
@@ -2300,7 +2203,7 @@
       document.activeElement === canvas && state.sessionId && !state.readonly && !state.modePending &&
       state.capabilities && state.capabilities.keyboard);
     var key = wanted ? state.sessionId + ':' + state.inputVersion : '';
-    var diagnostic = window[productId + '-desk-diagnostics'] = window[productId + '-desk-diagnostics'] || {};
+    var diagnostic = window[productId + '-desk-diagnostics'] ||= {};
     diagnostic.keyboardLockSupported = supported;
     if (diagnostic.keyboardLocked === undefined) { diagnostic.keyboardLocked = false; }
     if (key === keyboardLockKey) {
@@ -2431,9 +2334,7 @@
   // 键盘事件走与鼠标相同的 input 端点，但字段名不同：服务端按 `control`/`layout`/`text` 区分。
   function sendKey(payload) {
     if (!state.sessionId || state.readonly) { return Promise.resolve(); }
-    var body = { type: 'key' };
-    Object.keys(payload).forEach(function (key) { body[key] = payload[key]; });
-    return sendInput(body);
+    return sendInput({type: 'key', ...payload});
   }
 
 
@@ -2460,12 +2361,13 @@
     clearTimeout(accessRenewalTimer);
     var generation = accessRenewalGeneration;
     var delay = Math.max(1000, Math.min(connectorAccess ? 120000 : 300000, (Date.parse(info.expires_at) - Date.now()) / 2));
+    const current = () => connectionWanted && state.csrf && generation === accessRenewalGeneration;
     accessRenewalTimer = setTimeout(function () {
-      if (!connectionWanted || !state.csrf || generation !== accessRenewalGeneration) { return; }
+      if (!current()) { return; }
       request('POST', access + '/session/renew/').then(function (renewed) {
-        if (connectionWanted && state.csrf && generation === accessRenewalGeneration) { scheduleAccessRenewal(renewed); }
+        if (current()) { scheduleAccessRenewal(renewed); }
       }).catch(function (error) {
-        if (!connectionWanted || !state.csrf || generation !== accessRenewalGeneration) { return; }
+        if (!current()) { return; }
         say('访问续期失败：' + error.message, true);
         accessRenewalTimer = setTimeout(function () {
           if (generation === accessRenewalGeneration) { scheduleAccessRenewal(info); }

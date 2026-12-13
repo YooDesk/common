@@ -1,14 +1,10 @@
+import { keyboardLock, screenshot } from './browser.js';
 import RFB from '@novnc/novnc';
-import { viewerTransport, product, capability } from './access.js';
-import { viewerDiagnostics } from './diagnostics.js';
-
-viewerDiagnostics({ ready: viewerTransport, product, capability });
-import { $, base, request, socketURL, status, message, initAccess, toolbar } from './access.js';
-import { connectionManager } from './connections.js';
+import './start.js';
+import { $, createSession, deleteSession, socketURL, status, message } from './access.js';
 import { textClipboard } from './clipboard.js';
 import { autoReconnect } from './reconnect.js';
-import { hostSidebar } from './hosts.js';
-import { embedded, requestedTarget } from './viewer-bridge.js';
+import { desktopTargets } from './viewer-bridge.js';
 
 let rfb = null,
   session = null,
@@ -20,26 +16,7 @@ const reconnect = autoReconnect({
   connect,
   waiting: () => status('连接中断，正在自动重连', 'connecting'),
 });
-const profiles = connectionManager(async (items, saved) => {
-  const previous = $('target').value;
-  $('target').replaceChildren(...items.map((t) => new Option(t.label, t.target_id)));
-  $('target').value =
-    saved?.target_id ||
-    (items.some((t) => t.target_id === previous) ? previous : items[0].target_id);
-  if (!saved && previous && !items.some((item) => item.target_id === previous)) {
-    await disconnect();
-    $('target').selectedIndex = -1;
-    status('连接已删除，请选择主机');
-    return;
-  }
-  if (saved || $('target').value !== previous) {
-    credentials = undefined;
-    reconnect.stop();
-    await connect();
-  }
-});
 const canControl = () => connected && $('mode').value === 'control';
-hostSidebar(profiles);
 const clipboard = textClipboard({
   session: () => (connected ? rfb : null),
   enabled: canControl,
@@ -54,33 +31,9 @@ const pasteKeys = () => {
   rfb.sendKey(0x76, 'KeyV', false);
   rfb.sendKey(0xffe3, 'ControlLeft', false);
 };
-let lockVersion = 0,
-  lockQueue = Promise.resolve();
-const wantKeyboardLock = () =>
-  !!document.fullscreenElement &&
-  canControl() &&
-  document.hasFocus() &&
-  !document.hidden &&
-  $('stage').contains(document.activeElement);
-function updateKeyboardLock() {
-  if (!navigator.keyboard?.lock) return;
-  const version = ++lockVersion;
-  lockQueue = lockQueue
-    .catch(() => {})
-    .then(async () => {
-      if (version !== lockVersion) return;
-      if (!wantKeyboardLock()) {
-        navigator.keyboard.unlock();
-        return;
-      }
-      try {
-        await navigator.keyboard.lock();
-        if (version !== lockVersion || !wantKeyboardLock()) navigator.keyboard.unlock();
-      } catch (error) {
-        if (version === lockVersion) message(`系统快捷键锁定失败：${error.message}`);
-      }
-    });
-}
+const updateKeyboardLock = keyboardLock($('stage'), canControl, (error) =>
+  message(`系统快捷键锁定失败：${error.message}`),
+);
 function apply() {
   if (!rfb) return;
   rfb.viewOnly = $('mode').value !== 'control' || !document.hasFocus();
@@ -110,10 +63,7 @@ async function disconnect(keepGeneration = false) {
   $('stage').replaceChildren();
   $('vnc-auth').close();
   $('server-verify').close();
-  if (old)
-    await request(`${base}sessions/${old.business_session_id}/`, { method: 'DELETE' }).catch(
-      () => {},
-    );
+  if (old) await deleteSession(old).catch(() => {});
 }
 async function connect() {
   const gen = ++generation;
@@ -124,16 +74,13 @@ async function connect() {
     if (gen !== generation) return;
     status('正在连接');
     message('');
-    const created = await request(`${base}sessions/`, {
-      method: 'POST',
-      body: { protocol_version: 2, target_id: targetId, options: {}, client_features: [] },
-    });
+    const created = await createSession(targetId);
     if (gen !== generation) {
-      await request(`${base}sessions/${created.business_session_id}/`, { method: 'DELETE' });
+      await deleteSession(created);
       return;
     }
     session = created;
-    const target = profiles.items.find((item) => item.target_id === targetId);
+    const target = currentTarget(targetId);
     const { url, protocols } = await socketURL(created);
     if (gen !== generation) return;
     const client = new RFB($('stage'), url, {
@@ -146,8 +93,10 @@ async function connect() {
     $('vnc-display').replaceChildren(new Option('全部显示器', 'all'));
     $('vnc-display').hidden = true;
     apply();
-    client.addEventListener('screens', (event) => {
-      if (gen !== generation) return;
+    const on = (type, handle) => client.addEventListener(type, (event) => {
+      if (gen === generation) handle(event);
+    });
+    on('screens', (event) => {
       const previous = $('vnc-display').value;
       const screens = event.detail.screens;
       $('vnc-display').replaceChildren(
@@ -165,17 +114,14 @@ async function connect() {
       if (screens.length > 1 && $('scaling').value === 'resize') $('scaling').value = 'fit';
       apply();
     });
-    client.addEventListener('connect', () => {
-      if (gen !== generation) return;
+    on('connect', () => {
       connected = true;
       reconnect.ready();
       status('已连接', 'active');
-      $('connection-state').textContent = '已连接';
       apply();
       client.focus();
     });
-    client.addEventListener('disconnect', (event) => {
-      if (gen !== generation) return;
+    on('disconnect', (event) => {
       clientEnded = true;
       connected = false;
       status(event.detail.clean ? '已断开' : '连接中断', 'failed');
@@ -184,15 +130,12 @@ async function connect() {
       $('server-verify').close();
       apply();
     });
-    client.addEventListener('securityfailure', (event) => {
-      if (gen === generation) {
-        reconnect.stop();
-        credentials = undefined;
-        message(`VNC 认证失败：${event.detail.reason || event.detail.status}`);
-      }
+    on('securityfailure', (event) => {
+      reconnect.stop();
+      credentials = undefined;
+      message(`VNC 认证失败：${event.detail.reason || event.detail.status}`);
     });
-    client.addEventListener('credentialsrequired', (event) => {
-      if (gen !== generation) return;
+    on('credentialsrequired', (event) => {
       for (const name of ['username', 'password', 'target'])
         $(`vnc-${name}-label`).hidden = !event.detail.types.includes(name);
       $('vnc-username').value = credentials?.username || target?.username || '';
@@ -203,26 +146,24 @@ async function connect() {
         $('vnc-username').focus();
       else $('vnc-password').focus();
     });
-    client.addEventListener('serververification', (event) => {
-      if (gen !== generation) return;
+    on('serververification', (event) => {
       const bytes = new Uint8Array(event.detail.publickey);
       $('server-fingerprint').textContent =
         `${event.detail.type}: ${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(':')}`;
       $('server-verify').showModal();
     });
-    client.addEventListener('desktopname', (event) => {
-      if (gen !== generation) return;
+    on('desktopname', (event) => {
       $('desktop-name').textContent = event.detail.name;
     });
-    client.addEventListener('capabilities', () => {
-      if (gen === generation) $('power').hidden = !client.capabilities.power;
+    on('capabilities', () => {
+      $('power').hidden = !client.capabilities.power;
     });
-    client.addEventListener('bell', () => {
-      if (gen !== generation || !$('bell').checked) return;
+    on('bell', () => {
+      if (!$('bell').checked) return;
       message('远端响铃');
     });
-    client.addEventListener('clipboard', (event) => {
-      if (gen !== generation || !canControl()) return;
+    on('clipboard', (event) => {
+      if (!canControl()) return;
       clipboard.receive(event.detail.text);
     });
   } catch (error) {
@@ -234,7 +175,6 @@ async function connect() {
     }
   }
 }
-toolbar();
 $('mode').onchange = () => {
   clipboard.reset();
   apply();
@@ -257,14 +197,12 @@ $('settings').onclick = () => {
 $('settings-close').onclick = () => {
   $('settings-panel').hidden = true;
 };
-$('target').onchange = () => {
+function switchTarget() {
   credentials = undefined;
   reconnect.stop();
-  void connect();
-};
-$('connection-new').onclick = () => profiles.open();
-$('connection-edit').onclick = () =>
-  profiles.open(profiles.items.find((t) => t.target_id === $('target').value));
+  return connect();
+}
+$('target').onchange = switchTarget;
 $('ctrl-alt-del').onclick = () => {
   if (canControl()) rfb.sendCtrlAltDel();
 };
@@ -284,18 +222,7 @@ $('send-key').onclick = () => {
   rfb.sendKey(code, key);
   rfb.focus();
 };
-$('screenshot').onclick = () => {
-  if (!connected) return;
-  rfb.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${document.documentElement.dataset.productName || document.documentElement.dataset.productId}-vnc-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-};
+$('screenshot').onclick = () => { if (connected) screenshot(rfb, 'vnc'); };
 $('power-action').onclick = () => {
   if (!canControl() || !rfb.capabilities.power) return;
   const action = $('power-select').value;
@@ -314,10 +241,9 @@ $('vnc-auth-form').onsubmit = (event) => {
   $('vnc-password').value = '';
   $('vnc-auth').close();
 };
-$('vnc-auth-cancel').onclick = () => {
-  disconnect().catch((e) => message(e.message));
-};
-$('vnc-auth').addEventListener('cancel', () => disconnect().catch((e) => message(e.message)));
+const cancel = () => disconnect().catch((error) => message(error.message));
+$('vnc-auth-cancel').onclick = cancel;
+$('vnc-auth').addEventListener('cancel', cancel);
 $('vnc-auth').addEventListener('close', () => {
   $('vnc-password').value = '';
 });
@@ -325,8 +251,8 @@ $('server-accept').onclick = () => {
   rfb?.approveServer();
   $('server-verify').close();
 };
-$('server-reject').onclick = () => disconnect().catch((e) => message(e.message));
-$('server-verify').addEventListener('cancel', () => disconnect().catch((e) => message(e.message)));
+$('server-reject').onclick = cancel;
+$('server-verify').addEventListener('cancel', cancel);
 window.addEventListener('blur', apply);
 window.addEventListener('focus', () => {
   clipboard.wake();
@@ -364,20 +290,4 @@ window.addEventListener('pagehide', () => {
   generation++;
   rfb?.disconnect();
 });
-initAccess(async () => {
-  const items = await profiles.refresh();
-  $('connection-new').hidden = !profiles.canManage;
-  $('target').replaceChildren(...items.map((t) => new Option(t.label, t.target_id)));
-  if (embedded && requestedTarget) {
-    if (!items.some((item) => item.target_id === requestedTarget)) {
-      status('连接不存在或已删除', 'failed');
-      return;
-    }
-    $('target').value = requestedTarget;
-  }
-  if (!items.length) {
-    status('没有配置 VNC 目标');
-    return;
-  }
-  await connect();
-}, disconnect);
+const currentTarget = desktopTargets(disconnect, switchTarget);

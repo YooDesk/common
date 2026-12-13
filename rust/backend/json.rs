@@ -4,9 +4,11 @@
 //! 成功响应为 `{v:2,data,request_id}`，失败为 `{v:2,error:{code,message,retryable,details?},request_id}`。
 //! 本模块不把任何前端可控字段直接当作身份或资源选择依据。
 
-use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
+#[path = "../strict_json.rs"]
+mod strict_json;
+use serde::de::DeserializeSeed;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Number, Value};
+use serde_json::Value;
 
 /// 统一失败信封中的 `details`，字段与 `business-v2.schema.json#/$defs/Error` 完全一致。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -101,6 +103,40 @@ pub struct ApiError {
 }
 
 impl ApiError {
+    pub(crate) fn invalid_request(message: impl Into<String>) -> Self {
+        Self::new(400, codes::INVALID_REQUEST, message)
+    }
+
+    pub(crate) fn unauthenticated(message: impl Into<String>) -> Self {
+        Self::new(401, codes::UNAUTHENTICATED, message)
+    }
+
+    pub(crate) fn forbidden(message: impl Into<String>) -> Self {
+        Self::new(403, codes::FORBIDDEN, message)
+    }
+
+    pub(crate) fn not_found(message: impl Into<String>) -> Self {
+        Self::new(404, codes::NOT_FOUND, message)
+    }
+
+    pub(crate) fn state_conflict(message: impl Into<String>) -> Self {
+        Self::new(409, codes::STATE_CONFLICT, message)
+    }
+
+    pub(crate) fn capacity_exceeded(message: impl Into<String>) -> Self {
+        Self::new(429, codes::CAPACITY_EXCEEDED, message)
+    }
+
+    #[cfg(backend_role = "desk")]
+    pub(crate) fn unsupported_feature(message: impl Into<String>) -> Self {
+        Self::new(501, codes::UNSUPPORTED_FEATURE, message)
+    }
+
+    #[cfg(backend_role = "desk")]
+    pub(crate) fn desk_engine(message: impl Into<String>) -> Self {
+        Self::new(503, codes::DESK_ENGINE, message)
+    }
+
     /// 构造一个不可重试的业务错误。
     pub fn new(status: u16, code: &'static str, message: impl Into<String>) -> Self {
         Self {
@@ -184,120 +220,14 @@ pub mod codes {
 /// 与 gateway 的 `runtimeconfig.checkJSON` 同语义：后出现的重复键不能掩盖前者。
 /// 调用方仍需对得到的 `Value` 做字段级结构校验。
 pub fn parse_json_strict(raw: &[u8]) -> Result<Value, ApiError> {
-    let invalid = || ApiError::new(400, codes::INVALID_REQUEST, "invalid JSON body");
-    if std::str::from_utf8(raw).is_err() {
-        return Err(invalid());
-    }
-    let mut de = serde_json::Deserializer::from_slice(raw);
-    let value = StrictValue::deserialize(&mut de).map_err(|_| invalid())?;
-    de.end().map_err(|_| invalid())?;
-    Ok(value.0)
-}
-
-/// 递归解析 JSON，同时在每个对象内拒绝重复键。
-struct StrictValue(Value);
-
-impl<'de> Deserialize<'de> for StrictValue {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        deserializer.deserialize_any(StrictVisitor { depth: 0 })
-    }
-}
-
-/// 作为 `next_value_seed`/`next_element_seed` 使用的种子，递归沿用同一严格解析。
-struct StrictSeed;
-
-impl<'de> DeserializeSeed<'de> for StrictSeed {
-    type Value = StrictValue;
-
-    fn deserialize<D>(self, deserializer: D) -> Result<StrictValue, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        StrictValue::deserialize(deserializer)
-    }
-}
-
-struct StrictVisitor {
-    depth: usize,
-}
-
-impl<'de> Visitor<'de> for StrictVisitor {
-    type Value = StrictValue;
-
-    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("任意 JSON 值")
-    }
-
-    fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<StrictValue, E> {
-        Ok(StrictValue(Value::Bool(v)))
-    }
-
-    fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<StrictValue, E> {
-        Ok(StrictValue(Value::Number(Number::from(v))))
-    }
-
-    fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<StrictValue, E> {
-        Ok(StrictValue(Value::Number(Number::from(v))))
-    }
-
-    fn visit_f64<E: serde::de::Error>(self, v: f64) -> Result<StrictValue, E> {
-        let number = Number::from_f64(v).ok_or_else(|| E::custom("non-finite number"))?;
-        Ok(StrictValue(Value::Number(number)))
-    }
-
-    fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<StrictValue, E> {
-        Ok(StrictValue(Value::String(v.to_owned())))
-    }
-
-    fn visit_unit<E: serde::de::Error>(self) -> Result<StrictValue, E> {
-        Ok(StrictValue(Value::Null))
-    }
-
-    fn visit_none<E: serde::de::Error>(self) -> Result<StrictValue, E> {
-        Ok(StrictValue(Value::Null))
-    }
-
-    fn visit_some<D>(self, deserializer: D) -> Result<StrictValue, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        StrictValue::deserialize(deserializer)
-    }
-
-    fn visit_seq<A>(self, mut seq: A) -> Result<StrictValue, A::Error>
-    where
-        A: SeqAccess<'de>,
-    {
-        if self.depth >= 32 {
-            return Err(serde::de::Error::custom("nesting too deep"));
-        }
-        let mut items = Vec::new();
-        while let Some(item) = seq.next_element_seed(StrictSeed)? {
-            items.push(item.0);
-        }
-        Ok(StrictValue(Value::Array(items)))
-    }
-
-    fn visit_map<A>(self, mut map: A) -> Result<StrictValue, A::Error>
-    where
-        A: MapAccess<'de>,
-    {
-        if self.depth >= 32 {
-            return Err(serde::de::Error::custom("nesting too deep"));
-        }
-        let mut object = Map::new();
-        while let Some(key) = map.next_key::<String>()? {
-            if object.contains_key(&key) {
-                return Err(serde::de::Error::custom("duplicate JSON key"));
-            }
-            let value = map.next_value_seed(StrictSeed)?;
-            object.insert(key, value.0);
-        }
-        Ok(StrictValue(Value::Object(object)))
-    }
+    let invalid = || ApiError::invalid_request("invalid JSON body");
+    let input = std::str::from_utf8(raw).map_err(|_| invalid())?;
+    let mut parser = serde_json::Deserializer::from_str(input);
+    let value = strict_json::StrictJson::<{ usize::MAX }>::default()
+        .deserialize(&mut parser)
+        .map_err(|_| invalid())?;
+    parser.end().map_err(|_| invalid())?;
+    Ok(value)
 }
 
 /// 序列化 v2 信封为 JSON 字节。
@@ -317,6 +247,20 @@ mod tests {
     }
 
     #[test]
+    fn strict_json_preserves_parser_limits_and_decoded_key_identity() {
+        for depth in [32, 33, 127, 128, 256] {
+            let nested = format!("{}null{}", "[".repeat(depth), "]".repeat(depth));
+            let parsed = parse_json_strict(nested.as_bytes());
+            assert_eq!(parsed.is_ok(), depth < 128, "depth {depth}");
+        }
+        for invalid in [br#"[{"a":0,"\u0061":1}]"#.as_slice(), b"\"\xff\"", b"[1e999]"] {
+            let error = parse_json_strict(invalid).unwrap_err();
+            assert_eq!(error.status, 400);
+            assert_eq!(error.message, "invalid JSON body");
+        }
+    }
+
+    #[test]
     fn strict_json_rejects_trailing_content() {
         assert!(parse_json_strict(br#"{"a":1} {"b":2}"#).is_err());
         assert!(parse_json_strict(br#"{"a":1}"#).is_ok());
@@ -331,7 +275,7 @@ mod tests {
 
     #[test]
     fn error_envelope_matches_contract() {
-        let error = ApiError::new(404, codes::NOT_FOUND, "no such session");
+        let error = ApiError::not_found("no such session");
         let value = serde_json::to_value(error.envelope("req-1")).unwrap();
         assert_eq!(value["v"], 2);
         assert_eq!(value["error"]["code"], "not_found");

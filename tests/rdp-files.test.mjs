@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
+const browser = (await readFile(new URL('../packages/viewer/browser.js', import.meta.url), 'utf8')).replaceAll('export ', '');
 const source = (await readFile(process.env.RDP_FILES_SOURCE || new URL('../packages/viewer/rdp-files.js', import.meta.url), 'utf8'))
   .replace(/^import .*\r?\n/gm, '')
   .replace('export function rdpFiles', 'function rdpFiles');
@@ -69,7 +70,7 @@ function fixture() {
     Number,
     Promise,
   });
-  vm.runInContext(source + '\nglobalThis.create=rdpFiles;', context);
+  vm.runInContext(browser + source + '\nglobalThis.create=rdpFiles;', context);
   const files = context.create({
     session: () => state.session,
     engine: () => ({ Extension }),
@@ -216,4 +217,22 @@ test('cancellation rejects a pending download and readonly prevents uploads', as
   get('rdp-file-upload').files = [new File(['data'], 'blocked.txt')];
   get('rdp-file-upload').onchange();
   assert.equal(sent.filter((item) => item.name === 'initiate_file_copy').length, 0);
+});
+test('expired download replies cannot complete a new clipboard transfer', async () => {
+  const { files, sent, get, state } = fixture();
+  function start(id) {
+    files.available([{ name: 'file.bin', size: 1, isDirectory: false }], id);
+    get('rdp-remote-files').children[0].children[1].click();
+    return sent.at(-1).value.stream_id;
+  }
+  const old = start(1);
+  files.expired([1]);
+  await turn();
+  assert.equal(state.blob, null);
+  const current = start(2);
+  assert.notEqual(current, old);
+  files.response({ streamId: old, data: [1] });
+  files.response({ streamId: current, data: [2] });
+  await turn();
+  assert.deepEqual([...new Uint8Array(await state.blob.arrayBuffer())], [2]);
 });

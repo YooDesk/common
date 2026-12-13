@@ -2,8 +2,27 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ResumableCarrier } from '../packages/transport/resume.js';
 import { resumableMux } from '../packages/transport/resume-mux.js';
-import { connectResumableSession } from '../packages/transport/resume-session.js';
+import { carrierConfiguration, connectResumableSession } from '../packages/transport/resume-session.js';
 import { encodeStreamHeader } from '../packages/transport/http.js';
+
+test('resume and switchable lanes retain distinct ICE scopes', () => {
+  const direct = { urls: ['stun:direct.example'] };
+  const relay = { urls: ['turns:relay.example'], username: 'fixture', credential: 'test' };
+  const approval = (path, servers, switchable) => carrierConfiguration({
+    ice_transport_policy: path === 'turn' ? 'relay' : 'all', ice_servers: servers,
+  }, path, switchable);
+  const turn = { ...relay, credential_expires_at: '2030-01-01T00:00:00Z' };
+  assert.deepEqual(approval('mixed', [direct, turn], false).configuration.iceServers, [direct, relay]);
+  assert.throws(() => approval('mixed', [direct, turn], true), /unauthorized/);
+  for (const switchable of [true, false]) {
+    assert.equal(approval('turn', [turn], switchable).turnCredentialExpiresAt, Date.parse(turn.credential_expires_at));
+    assert.equal(approval('stun', [direct], switchable).turnCredentialExpiresAt, switchable ? undefined : Infinity);
+    assert.throws(() => approval('stun', [turn], switchable), /unauthorized/);
+    assert.throws(() => approval('stun', [{ ...direct, username: 'unexpected' }], switchable), /unauthorized/);
+    assert.throws(() => approval('turn', [direct], switchable), /unauthorized/);
+    assert.throws(() => approval('turn', [{ ...turn, credential: '' }], switchable), /unauthorized/);
+  }
+});
 
 test('invalid confirmation closes only the candidate', async () => {
   class Candidate extends EventTarget {

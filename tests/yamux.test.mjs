@@ -186,6 +186,34 @@ test('window is honoured: cannot send beyond credit', () => {
   assert.ok(s.sendBufferLen > 0, 'remaining bytes buffered');
 });
 
+test('window SYN grants credit once and duplicate window SYN closes the connection', () => {
+  const { a: sender, b: receiver, pump } = pair();
+  const open = () => sender._sendFrame(YAMUX.TAG_WINDOW_UPDATE, YAMUX.FLAG_SYN, 1, new Uint8Array(), 37);
+  open();
+  pump();
+  const stream = receiver.streams.get(1);
+  assert.equal(stream.sendWindow, YAMUX.DEFAULT_CREDIT + 37);
+  sender._sendFrame(YAMUX.TAG_WINDOW_UPDATE, YAMUX.FLAG_FIN, 1, new Uint8Array(), 5);
+  pump();
+  assert.equal(stream.sendWindow, YAMUX.DEFAULT_CREDIT + 42);
+  assert.equal(stream.remoteClosed, true);
+  open();
+  pump();
+  assert.equal(receiver.closed, true);
+});
+
+test('data SYN delivers its final payload before closing the remote side', () => {
+  const { a: sender, b: receiver, pump } = pair();
+  const events = [];
+  receiver.onStream = (stream) => {
+    stream.onData = (bytes) => events.push(...bytes);
+    stream.onClose = () => events.push('closed');
+  };
+  sender._sendFrame(YAMUX.TAG_DATA, YAMUX.FLAG_SYN | YAMUX.FLAG_FIN, 1, Uint8Array.of(9, 7));
+  pump();
+  assert.deepEqual(events, [9, 7, 'closed']);
+});
+
 test('window update reopens the send path', () => {
   const { a, b, pump } = pair();
 

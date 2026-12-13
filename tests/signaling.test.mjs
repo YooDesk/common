@@ -80,6 +80,8 @@ test('browser ICE is bound to session authority before or after the wait and rem
     duplicate.payload.ice_config = Object.fromEntries(
       Object.entries(duplicate.payload.ice_config).reverse(),
     );
+    const server = duplicate.payload.ice_config.ice_servers[0];
+    duplicate.payload.ice_config.ice_servers[0] = Object.fromEntries(Object.entries(server).reverse());
     socket.receive(duplicate);
     assert.equal(socket.readyState, 1);
     control.close();
@@ -195,7 +197,7 @@ test('lease updates advance version and reject conflicting or stale authority', 
   const control = new SignalControl(socket, binding);
   const lease = {
     grant: 'signed-grant',
-    lease_version: '2',
+    lease_version: '9007199254740992001',
     lease_expires_at: new Date(Date.now() + 60000).toISOString(),
   };
   const update = {
@@ -206,6 +208,14 @@ test('lease updates advance version and reject conflicting or stale authority', 
     session_id: 'session',
     payload: lease,
   };
+  socket.receive({
+    ...update,
+    payload: {
+      ...lease,
+      lease_version: '9007199254740992000',
+      lease_expires_at: new Date(Date.now() + 30000).toISOString(),
+    },
+  });
   socket.receive(update);
   assert.deepEqual(control.lease, lease);
   socket.receive(update);
@@ -242,6 +252,18 @@ test('applied lease wait handles update before or after HTTP response and reject
   const stopped = control.waitForLease(future);
   control.close();
   await assert.rejects(stopped, /closed/);
+});
+
+test('ICE waits preserve a null abort reason and release the waiter slot', async () => {
+  const control = new SignalControl(new Socket(), binding);
+  const { session } = iceAuthority();
+  for (let attempt = 0; attempt < 9; attempt++) {
+    const abort = new AbortController();
+    const pending = control.waitForICE(session, { signal: abort.signal });
+    abort.abort(null);
+    await assert.rejects(pending, (reason) => reason === null);
+  }
+  control.close();
 });
 
 test('falsy abort reasons reject applied lease waits instead of reporting success', async () => {

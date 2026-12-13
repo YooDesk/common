@@ -1,5 +1,7 @@
 //! 管理用户可新增连接；业务会话仍只引用服务器保存的目标id。
+use crate::json::ApiError;
 use serde::{Deserialize, Serialize};
+use std::{path::Path, sync::Arc};
 
 /// 服务端连接配置，SSH 与文件面板共用同一个目标。
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -33,6 +35,10 @@ pub struct ConnectionTarget {
     /// 跳板目标编号，按连接顺序排列。
     #[serde(default)]
     pub jump_chain: Vec<String>,
+}
+
+fn local_protocol(id: &str) -> Option<&str> {
+    id.strip_prefix("local-").filter(|protocol| matches!(*protocol, "vnc" | "ssh" | "rdp"))
 }
 
 fn default_root() -> String {
@@ -79,7 +85,7 @@ impl ConnectionTarget {
                 "{:x}",
                 Sha256::digest(serde_json::to_vec(self).expect("serializable profile"))
             ),
-            is_default: matches!(self.id.as_str(), "local-vnc" | "local-ssh" | "local-rdp"),
+            is_default: local_protocol(&self.id).is_some(),
             root: &self.root,
             host_key: &self.host_key,
             target_id: &self.id,
@@ -97,7 +103,7 @@ pub fn validate(targets: &[ConnectionTarget]) -> Result<(), String> {
     if targets.len() > 67
         || targets
             .iter()
-            .filter(|t| !matches!(t.id.as_str(), "local-vnc" | "local-ssh" | "local-rdp"))
+            .filter(|t| local_protocol(&t.id).is_none())
             .count()
             > 64
     {
@@ -124,12 +130,9 @@ pub fn validate(targets: &[ConnectionTarget]) -> Result<(), String> {
         {
             return Err("invalid connection target".into());
         }
-        if (target.id == "local-vnc" && (target.protocol != "vnc" || target.host != "127.0.0.1"))
-            || (target.id == "local-ssh"
-                && (target.protocol != "ssh" || target.host != "127.0.0.1"))
-            || (target.id == "local-rdp"
-                && (target.protocol != "rdp" || target.host != "127.0.0.1"))
-        {
+        if local_protocol(&target.id).is_some_and(|protocol| {
+            target.protocol != protocol || target.host != "127.0.0.1"
+        }) {
             return Err("local connections must use 127.0.0.1 and their original protocol".into());
         }
         if target.username.len() > 128
@@ -147,8 +150,6 @@ pub fn validate(targets: &[ConnectionTarget]) -> Result<(), String> {
         }
         if target.protocol == "ssh"
             && ((target.username.is_empty() && target.id != "local-ssh")
-                || target.username.len() > 128
-                || target.username.chars().any(char::is_control)
                 || !target.root.starts_with('/')
                 || target.root.len() > 4096
                 || target.host_key.len() > 128
@@ -186,7 +187,7 @@ fn valid_host(host: &str) -> bool {
 
 /// 无密码/私钥的目标目录，写入成功后才发布内存新版本。
 pub struct Catalog {
-    items: Vec<ConnectionTarget>,
+    items: Arc<[ConnectionTarget]>,
     file: String,
 }
 impl Catalog {
@@ -234,12 +235,16 @@ impl Catalog {
             }
         }
         Self {
-            items,
+            items: items.into(),
             file: config.connection_profiles_file.clone(),
         }
     }
     /// 完整配置快照用于原生连接；公开响应自行投影。
     pub fn all(&self) -> Vec<ConnectionTarget> {
+        self.items.to_vec()
+    }
+    #[cfg(any(test, backend_role = "remote"))]
+    pub(crate) fn snapshot(&self) -> Arc<[ConnectionTarget]> {
         self.items.clone()
     }
     /// 新增或更新，旧版本冲突时不覆盖其他页面的修改。
@@ -247,100 +252,60 @@ impl Catalog {
         &mut self,
         target: ConnectionTarget,
         expected: Option<&str>,
-    ) -> Result<ConnectionTarget, crate::json::ApiError> {
-        use crate::json::ApiError;
-        let mut next = self.items.clone();
+    ) -> Result<ConnectionTarget, ApiError> {
+        let mut next = self.all();
         if let Some(old) = next.iter_mut().find(|t| t.id == target.id) {
             if expected != Some(old.summary().revision.as_str()) {
-                return Err(ApiError::new(
-                    409,
-                    "state_conflict",
-                    "connection changed; refresh and try again",
-                ));
+                return Err(ApiError::state_conflict("connection changed; refresh and try again"));
             }
             *old = target.clone();
         } else {
             if expected.is_some() {
-                return Err(ApiError::new(404, "not_found", "connection not found"));
+                return Err(ApiError::not_found("connection not found"));
             }
             next.push(target.clone());
         }
-        validate(&next).map_err(|e| ApiError::new(400, "invalid_request", e))?;
+        validate(&next).map_err(ApiError::invalid_request)?;
         self.persist(&next)?;
-        self.items = next;
+        self.items = next.into();
         Ok(target)
     }
     /// 删除被跳板引用的目标时拒绝，防止使已有连接配置失效。
-    pub fn remove(&mut self, id: &str, revision: &str) -> Result<(), crate::json::ApiError> {
-        use crate::json::ApiError;
-        if matches!(id, "local-vnc" | "local-ssh" | "local-rdp") {
-            return Err(ApiError::new(
-                403,
-                "forbidden",
-                "the local connection cannot be deleted",
-            ));
+    pub fn remove(&mut self, id: &str, revision: &str) -> Result<(), ApiError> {
+        if local_protocol(id).is_some() {
+            return Err(ApiError::forbidden("the local connection cannot be deleted"));
         }
         let old = self
             .items
             .iter()
             .find(|t| t.id == id)
-            .ok_or_else(|| ApiError::new(404, "not_found", "connection not found"))?;
+            .ok_or_else(|| ApiError::not_found("connection not found"))?;
         if old.summary().revision != revision {
-            return Err(ApiError::new(
-                409,
-                "state_conflict",
-                "connection changed; refresh and try again",
-            ));
+            return Err(ApiError::state_conflict("connection changed; refresh and try again"));
         }
         if self
             .items
             .iter()
             .any(|t| t.jump_chain.iter().any(|j| j == id))
         {
-            return Err(ApiError::new(
-                409,
-                "state_conflict",
-                "connection is used as an SSH jump host",
-            ));
+            return Err(ApiError::state_conflict("connection is used as an SSH jump host"));
         }
         let next: Vec<_> = self.items.iter().filter(|t| t.id != id).cloned().collect();
         self.persist(&next)?;
-        self.items = next;
+        self.items = next.into();
         Ok(())
     }
-    fn persist(&self, next: &[ConnectionTarget]) -> Result<(), crate::json::ApiError> {
+    fn persist(&self, next: &[ConnectionTarget]) -> Result<(), ApiError> {
         if self.file.is_empty() {
             return Ok(());
         }
-        use std::io::Write;
-        let path = std::path::Path::new(&self.file);
-        let temporary = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
-        let result = (|| -> std::io::Result<()> {
-            let mut options = std::fs::OpenOptions::new();
-            options.write(true).create_new(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                options.mode(0o600);
-            }
-            let mut file = options.open(&temporary)?;
-            file.write_all(&serde_json::to_vec_pretty(next)?)?;
-            file.sync_all()?;
-            drop(file);
-            std::fs::rename(&temporary, path)
-        })();
-        if let Err(error) = result {
-            if temporary.exists() {
-                let _ = std::fs::remove_file(&temporary);
-            }
-            tracing::error!(%error,"保存连接配置失败");
-            return Err(crate::json::ApiError::new(
-                500,
-                "internal",
-                "cannot save connection profiles",
-            ));
-        }
-        Ok(())
+        serde_json::to_vec_pretty(next)
+            .map_err(std::io::Error::from)
+            .and_then(|bytes| crate::config::replace_private_file(Path::new(&self.file), &bytes))
+            .map_err(|error| {
+                tracing::error!(%error,"保存连接配置失败");
+                ApiError::new(500, "internal", "cannot save connection profiles")
+            })
     }
 }
 
@@ -358,7 +323,10 @@ mod catalog_tests {
         target.id = "external-vnc".into();
         target.host = "192.0.2.10".into();
         target.label = "External VNC".into();
+        let original = catalog.snapshot();
         let saved = catalog.put(target, None).unwrap();
+        assert!(!original.iter().any(|item| item.id == saved.id));
+        assert!(catalog.snapshot().iter().any(|item| item.id == saved.id));
         assert!(std::path::Path::new(&config.connection_profiles_file).exists());
         let config_path = dir.join("config.json");
         let raw = serde_json::json!({"product_id":env!("PRODUCT_ID"),"public_origin":"https://127.0.0.1:30443","bind":"127.0.0.1:30443","certificate":"cert.pem","private_key":"key.pem","access_key_file":"access.key","connection_profiles_file":"profiles.json","targets":[saved.clone()]});
@@ -366,9 +334,11 @@ mod catalog_tests {
         let restored = crate::config::Config::load(&config_path).unwrap();
         let mut restored = Catalog::new(&restored);
         assert_eq!(restored.all().len(), 4);
-        restored
-            .remove(&saved.id, &saved.summary().revision)
-            .unwrap();
+        let snapshot = restored.snapshot();
+        assert!(restored.remove(&saved.id, "outdated").is_err());
+        assert!(Arc::ptr_eq(&snapshot, &restored.snapshot()));
+        restored.remove(&saved.id, &saved.summary().revision).unwrap();
+        assert!(snapshot.iter().any(|item| item.id == saved.id));
         let restored = crate::config::Config::load(&config_path).unwrap();
         assert!(!restored.targets.iter().any(|t| t.id == saved.id));
         std::fs::remove_dir_all(dir).unwrap();

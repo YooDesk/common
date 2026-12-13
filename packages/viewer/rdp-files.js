@@ -1,3 +1,4 @@
+import { saveBlob } from './browser.js';
 import { $ } from './access.js';
 
 // Windows Explorer may acknowledge a file offer before its shell can handle
@@ -23,9 +24,8 @@ export function rdpFiles({
     download,
     stream = 0,
     readers = 0,
-    uploadUntil = 0,
+    pendingRead,
     uploadReady = false;
-  const requests = new Map();
   const locked = new Map();
   const uploadRequests = new Map();
   let localBaseline, localRead, uploadReadyTimer;
@@ -33,6 +33,15 @@ export function rdpFiles({
     clearTimeout(uploadReadyTimer);
     uploadReadyTimer = undefined;
     uploadReady = false;
+  }
+  function clearUploads() {
+    uploads = [];
+    clearUploadReady();
+  }
+  function clearSelection() {
+    clearUploads();
+    remoteFiles = [];
+    localBaseline = undefined;
   }
   function trackLocal() {
     localBaseline = undefined;
@@ -61,11 +70,7 @@ export function rdpFiles({
       .then(readLocal)
       .then((text) => {
         if (current !== epoch || !enabled() || !focused() || text === localBaseline) return;
-        uploads = [];
-        remoteFiles = [];
-        uploadUntil = 0;
-        clearUploadReady();
-        localBaseline = undefined;
+        clearSelection();
         render();
       })
       .catch(() => {});
@@ -86,25 +91,21 @@ export function rdpFiles({
     $('rdp-file-status').textContent = text;
     $('rdp-file-status').className = error ? 'file-status error' : 'file-status';
   };
+  function rejectUpload(id, target) {
+    if (target && target === session())
+      invoke('submit_file_contents', { stream_id: id, is_error: true, data: new Uint8Array() });
+  }
+  function cancelDownload(message) {
+    if (download) download.cancelled = true;
+    takeRead(pendingRead?.id)?.reject(Error(message));
+  }
   function reset() {
-    for (const [id, target] of uploadRequests) {
-      if (target && target === session())
-        invoke('submit_file_contents', { stream_id: id, is_error: true, data: new Uint8Array() });
-    }
+    for (const [id, target] of uploadRequests) rejectUpload(id, target);
     uploadRequests.clear();
     epoch++;
-    localBaseline = undefined;
-    uploads = [];
-    remoteFiles = [];
+    clearSelection();
     clipId = undefined;
-    uploadUntil = 0;
-    clearUploadReady();
-    if (download) download.cancelled = true;
-    for (const item of requests.values()) {
-      clearTimeout(item.timer);
-      item.reject(Error('传输已取消'));
-    }
-    requests.clear();
+    cancelDownload('传输已取消');
     locked.clear();
     render();
     state('连接后可传输文件');
@@ -150,9 +151,7 @@ export function rdpFiles({
       return;
     }
     remoteFiles = files.map((file) => ({ ...file, name: safeName(file.name) }));
-    uploads = [];
-    uploadUntil = 0;
-    clearUploadReady();
+    clearUploads();
     trackLocal();
     clipId = id;
     render();
@@ -161,14 +160,7 @@ export function rdpFiles({
   async function requestUpload(request) {
     const current = epoch,
       target = session();
-    const fail = () => {
-      if (target && target === session())
-        invoke('submit_file_contents', {
-          stream_id: request.streamId,
-          is_error: true,
-          data: new Uint8Array(),
-        });
-    };
+    const fail = () => rejectUpload(request.streamId, target);
     const source = request.dataId === undefined ? uploads : locked.get(request.dataId);
     if (
       !enabled() ||
@@ -213,23 +205,25 @@ export function rdpFiles({
       readers--;
     }
   }
-  function response(message) {
-    const item = requests.get(message.streamId);
-    if (!item) return;
-    requests.delete(message.streamId);
+  function takeRead(id) {
+    if (!pendingRead || pendingRead.id !== id) return;
+    const item = pendingRead;
+    pendingRead = undefined;
     clearTimeout(item.timer);
+    return item;
+  }
+  function response(message) {
+    const item = takeRead(message.streamId);
+    if (!item) return;
     if (message.isError) item.reject(Error('远端拒绝读取文件，请重新复制后再试'));
     else item.resolve(new Uint8Array(message.data));
   }
   function readChunk(index, position, size, sourceId) {
-    if (requests.size >= 1) return Promise.reject(Error('已有文件读取请求'));
+    if (pendingRead) return Promise.reject(Error('已有文件读取请求'));
     return new Promise((resolve, reject) => {
       const id = ++stream;
-      const timer = setTimeout(() => {
-        requests.delete(id);
-        reject(Error('文件读取超时'));
-      }, 15000);
-      requests.set(id, { resolve, reject, timer });
+      const timer = setTimeout(() => takeRead(id)?.reject(Error('文件读取超时')), 15000);
+      pendingRead = { id, timer, resolve, reject };
       try {
         invoke('request_file_contents', {
           stream_id: id,
@@ -240,9 +234,7 @@ export function rdpFiles({
           ...(sourceId === undefined ? {} : { clip_data_id: sourceId }),
         });
       } catch (error) {
-        clearTimeout(timer);
-        requests.delete(id);
-        reject(error);
+        takeRead(id)?.reject(error);
       }
     });
   }
@@ -253,6 +245,9 @@ export function rdpFiles({
       current = epoch,
       parts = [];
     let writer;
+    function checkDownload() {
+      if (task.cancelled || current !== epoch || !enabled()) throw Error('传输已取消');
+    }
     download = task;
     render();
     try {
@@ -264,26 +259,19 @@ export function rdpFiles({
       }
       let offset = 0;
       while (offset < file.size) {
-        if (task.cancelled || current !== epoch || !enabled()) throw Error('传输已取消');
+        checkDownload();
         const size = Math.min(65536, file.size - offset),
           data = await readChunk(index, offset, size, task.sourceId);
         if (data.length === 0 || data.length > size) throw Error('远端返回的文件长度无效');
-        if (task.cancelled || current !== epoch || !enabled()) throw Error('传输已取消');
+        checkDownload();
         if (writer) await writer.write(data);
         else parts.push(data);
         offset += data.length;
         state(`正在下载 ${file.name}：${offset} / ${file.size} B`);
       }
-      if (task.cancelled || current !== epoch || !enabled()) throw Error('传输已取消');
+      checkDownload();
       if (writer) await writer.close();
-      else {
-        const url = URL.createObjectURL(new Blob(parts));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = file.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }
+      else saveBlob(new Blob(parts), file.name);
       state(`已下载 ${file.name}`);
     } catch (error) {
       await writer?.abort().catch(() => {});
@@ -293,34 +281,21 @@ export function rdpFiles({
       render();
     }
   }
+  function rejectSelection(message, error = true) {
+    clearUploads();
+    render();
+    state(message, error);
+  }
   $('rdp-file-upload').onchange = () => {
     if (!enabled()) return;
-    clearUploadReady();
     const files = [...$('rdp-file-upload').files];
-    if (!files.length) {
-      uploads = [];
-      uploadUntil = 0;
-      render();
-      state('未选择文件');
-      return;
-    }
-    if (files.length > 64) {
-      uploads = [];
-      uploadUntil = 0;
-      render();
-      state('一次最多选择 64 个文件', true);
-      return;
-    }
-    if (files.some((file) => file.name.length > 259 || /[\x00-\x1f<>:"\\/|?*]/.test(file.name))) {
-      uploads = [];
-      uploadUntil = 0;
-      render();
-      state('所选文件名不符合 Windows 命名要求', true);
-      return;
-    }
+    if (!files.length) return rejectSelection('未选择文件', false);
+    if (files.length > 64) return rejectSelection('一次最多选择 64 个文件');
+    if (files.some((file) => file.name.length > 259 || /[\x00-\x1f<>:"\\/|?*]/.test(file.name)))
+      return rejectSelection('所选文件名不符合 Windows 命名要求');
+    clearUploadReady();
     uploads = files;
     trackLocal();
-    uploadUntil = Infinity;
     render();
     try {
       const current = epoch;
@@ -341,21 +316,11 @@ export function rdpFiles({
           if (current === epoch && uploads === files) formatReady(true);
         },
         (error) => {
-          if (current === epoch && uploads === files) {
-            uploads = [];
-            uploadUntil = 0;
-            clearUploadReady();
-            render();
-            state(`未能准备文件复制：${error.message}`, true);
-          }
+          if (current === epoch && uploads === files) rejectSelection(`未能准备文件复制：${error.message}`);
         },
       );
     } catch (error) {
-      uploads = [];
-      uploadUntil = 0;
-      clearUploadReady();
-      render();
-      state(error.message);
+      rejectSelection(error.message, false);
     }
   };
   $('rdp-file-cancel').onclick = () => {
@@ -397,12 +362,7 @@ export function rdpFiles({
   function expired(ids) {
     const values = Array.from(ids);
     if (download && values.includes(download.sourceId)) {
-      download.cancelled = true;
-      for (const item of requests.values()) {
-        clearTimeout(item.timer);
-        item.reject(Error('远端文件复制已过期，请重新复制后下载'));
-      }
-      requests.clear();
+      cancelDownload('远端文件复制已过期，请重新复制后下载');
     }
     if (values.includes(clipId)) {
       remoteFiles = [];
@@ -413,11 +373,7 @@ export function rdpFiles({
   }
   function textChanged() {
     if (!download) {
-      uploads = [];
-      uploadUntil = 0;
-      clearUploadReady();
-      localBaseline = undefined;
-      remoteFiles = [];
+      clearSelection();
       render();
     }
   }
@@ -479,6 +435,6 @@ export function rdpFiles({
     checkLocal,
     formatReady,
     paste,
-    holdsClipboard: () => !!download || remoteFiles.length > 0 || Date.now() < uploadUntil,
+    holdsClipboard: () => !!download || remoteFiles.length > 0 || uploads.length > 0,
   };
 }

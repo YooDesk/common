@@ -1,7 +1,7 @@
 //! Request credentials are parsed here; the host callback owns the access state.
 use super::AppState;
 use crate::access::{AccessContext, AccessMode};
-use crate::json::{codes, ApiError};
+use crate::json::ApiError;
 use axum::http::{header, HeaderMap};
 /// 从 Cookie 或 Bearer 解析当前访问会话。
 pub(crate) fn authenticate(
@@ -11,11 +11,7 @@ pub(crate) fn authenticate(
     let context = authenticate_credentials(state, headers)?;
     if let Some(expected) = headers.get("x-access-instance") {
         if expected.to_str().ok() != Some(state.access.instance_id(&context)?.as_str()) {
-            return Err(ApiError::new(
-                403,
-                codes::FORBIDDEN,
-                "access session instance changed",
-            ));
+            return Err(ApiError::forbidden("access session instance changed"));
         }
     }
     Ok(context)
@@ -34,11 +30,7 @@ fn authenticate_credentials(
         if let Some(token) = authorization.strip_prefix("Bearer ") {
             return state.access.authenticate_token(token, AccessMode::Bearer);
         }
-        return Err(ApiError::new(
-            401,
-            codes::UNAUTHENTICATED,
-            "unsupported authorization scheme",
-        ));
+        return Err(ApiError::unauthenticated("unsupported authorization scheme"));
     }
     let cookies = headers
         .get(header::COOKIE)
@@ -49,8 +41,8 @@ fn authenticate_credentials(
     state.access.authenticate_token(&value, AccessMode::Cookie)
 }
 
-fn unauthorized() -> ApiError {
-    ApiError::new(401, codes::UNAUTHENTICATED, "access session required")
+pub(super) fn unauthorized() -> ApiError {
+    ApiError::unauthenticated("access session required")
 }
 
 /// 从 Cookie 头里取指定名称的值；名称精确匹配，不做前缀或大小写模糊。

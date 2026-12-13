@@ -21,6 +21,12 @@ use subtle::ConstantTimeEq;
 use crate::json::{codes, ApiError, ErrorDetails};
 #[path = "access/invitations.rs"]
 mod invitations;
+#[cfg(backend_role = "host")]
+#[path = "access/refresh.rs"]
+mod refresh;
+
+#[cfg(not(any(backend_role = "host", backend_role = "desk", backend_role = "remote")))]
+compile_error!("missing backend role");
 
 /// 本地访问口令的最小长度，配置读取与认证初始化保持一致。
 pub(crate) const MIN_ACCESS_KEY_LEN: usize = 6;
@@ -140,7 +146,6 @@ struct AccessSession {
     invitation: Option<invitations::Grant>,
     /// 会话凭据摘要；逻辑编号不是认证凭据。
     token_digest: [u8; 32],
-    principal_index: usize,
     remote: Option<RemoteAccess>,
     mode: AccessMode,
     /// 会话建立时刻，供后续审计与“创建于”展示。
@@ -148,7 +153,18 @@ struct AccessSession {
     absolute_deadline: SystemTime,
     idle_deadline: SystemTime,
     csrf: String,
-    revoked: bool,
+}
+
+impl AccessSession {
+    fn limit(&self, deadline: SystemTime) -> SystemTime {
+        self.invitation
+            .as_ref()
+            .map_or(deadline, |grant| deadline.min(grant.expires))
+    }
+
+    fn active(&self, now: SystemTime) -> bool {
+        now < self.idle_deadline && now < self.limit(self.absolute_deadline)
+    }
 }
 
 /// 一次性 preauth 事务。
@@ -157,7 +173,6 @@ struct Preauth {
     csrf: String,
     mode: AccessMode,
     expires: SystemTime,
-    consumed: bool,
 }
 
 /// 一次性 WS 票据（stream/events）。
@@ -166,7 +181,6 @@ struct Ticket {
     session_id: u64,
     channel: TicketChannel,
     expires: SystemTime,
-    consumed: bool,
 }
 
 /// 票据适用通道。
@@ -233,6 +247,7 @@ impl AccessContext {
 ///
 /// 所有内部状态在一个 `Mutex` 之后；临界区只做内存操作，不等待 I/O。
 pub struct AccessAuthority {
+    #[cfg(not(backend_role = "host"))]
     remote: Option<crate::remote_access::RemoteAccess>,
     policy: AccessPolicy,
     /// 访问密钥的业务副本，只保存 SHA-256 摘要。
@@ -250,6 +265,21 @@ struct AuthorityState {
     sessions: HashMap<u64, AccessSession>,
     preauths: HashMap<String, Preauth>,
     tickets: HashMap<String, Ticket>,
+}
+
+impl AuthorityState {
+    fn prune_sessions(&mut self, now: SystemTime) {
+        self.sessions.retain(|_, session| {
+            now < session.idle_deadline && now < session.absolute_deadline
+        });
+    }
+
+    fn preauth(&self, ticket: &str, now: SystemTime) -> Result<&Preauth, ApiError> {
+        self.preauths
+            .get(ticket)
+            .filter(|entry| now < entry.expires)
+            .ok_or_else(|| ApiError::unauthenticated("preauth expired"))
+    }
 }
 
 /// 登录成功后返回给浏览器的最小集合。
@@ -290,6 +320,7 @@ pub struct AccessSessionInfo {
 }
 
 impl AccessAuthority {
+    #[cfg(not(backend_role = "host"))]
     pub fn from_host(
         policy: AccessPolicy,
         api: crate::plugin_abi::HostApi,
@@ -317,6 +348,7 @@ impl AccessAuthority {
             key_digest: Mutex::new(digest(access_key)),
             clock,
             state: Mutex::new(AuthorityState::default()),
+            #[cfg(not(backend_role = "host"))]
             remote: None,
             bootstrap_limiter: LoginLimiter::new(120.0, 30.0),
         })
@@ -345,7 +377,7 @@ impl AccessAuthority {
         let now = self.clock.now();
         state
             .preauths
-            .retain(|_, entry| now < entry.expires && !entry.consumed);
+            .retain(|_, entry| now < entry.expires);
         if state.preauths.len() >= MAX_PREAUTHS {
             return Err(capacity_error("too many pending logins"));
         }
@@ -355,7 +387,6 @@ impl AccessAuthority {
                 csrf: csrf.clone(),
                 mode,
                 expires: self.clock.now() + self.policy.preauth_ttl,
-                consumed: false,
             },
         );
         Ok((ticket, csrf))
@@ -365,23 +396,9 @@ impl AccessAuthority {
     pub fn check_preauth_csrf(&self, ticket: &str, csrf: &str) -> Result<(), ApiError> {
         let now = self.clock.now();
         let state = self.lock_state();
-        let entry = state
-            .preauths
-            .get(ticket)
-            .ok_or_else(|| ApiError::new(401, codes::UNAUTHENTICATED, "preauth expired"))?;
-        if entry.consumed || now >= entry.expires {
-            return Err(ApiError::new(
-                401,
-                codes::UNAUTHENTICATED,
-                "preauth expired",
-            ));
-        }
+        let entry = state.preauth(ticket, now)?;
         if !constant_time_eq(entry.csrf.as_bytes(), csrf.as_bytes()) {
-            return Err(ApiError::new(
-                400,
-                codes::INVALID_REQUEST,
-                "invalid csrf token",
-            ));
+            return Err(ApiError::invalid_request("invalid csrf token"));
         }
         Ok(())
     }
@@ -428,52 +445,27 @@ impl AccessAuthority {
         let key = self.key_digest.lock().unwrap();
         let now = self.clock.now();
         let mut state = self.lock_state();
-        let invitation = if bool::from(digest(credential).ct_eq(&*key)) {
+        let key_matches = bool::from(digest(credential).ct_eq(&*key));
+        let invitation = if key_matches {
             None
         } else {
             invitations::lookup(&state.invitations, credential, now)
         };
-        if !bool::from(digest(credential).ct_eq(&*key)) && invitation.is_none() {
+        if !key_matches && invitation.is_none() {
             // 密钥错误不消费 preauth，避免一次错误就让用户重开页面；
             // 但也不区分“密钥错”和“主体不存在”。
-            return Err(ApiError::new(
-                401,
-                codes::UNAUTHENTICATED,
-                "invalid credential",
-            ));
+            return Err(ApiError::unauthenticated("invalid credential"));
         }
         let principal = self
             .policy
             .principals
             .first()
-            .cloned()
-            .ok_or_else(|| ApiError::new(403, codes::FORBIDDEN, "no local principal"))?;
-        {
-            let entry = state
-                .preauths
-                .get_mut(ticket)
-                .ok_or_else(|| ApiError::new(401, codes::UNAUTHENTICATED, "preauth expired"))?;
-            if entry.consumed || now >= entry.expires {
-                return Err(ApiError::new(
-                    401,
-                    codes::UNAUTHENTICATED,
-                    "preauth expired",
-                ));
-            }
-            if entry.mode != mode {
-                return Err(ApiError::new(
-                    400,
-                    codes::INVALID_REQUEST,
-                    "access mode does not match preauth",
-                ));
-            }
+            .ok_or_else(|| ApiError::forbidden("no local principal"))?;
+        if state.preauth(ticket, now)?.mode != mode {
+            return Err(ApiError::invalid_request("access mode does not match preauth"));
         }
-        state.sessions.retain(|_, session| {
-            !session.revoked && now < session.idle_deadline && now < session.absolute_deadline
-        });
-        state
-            .tickets
-            .retain(|_, ticket| now < ticket.expires && !ticket.consumed);
+        state.prune_sessions(now);
+        state.tickets.retain(|_, ticket| now < ticket.expires);
         if state.sessions.len() >= MAX_ACCESS_SESSIONS {
             return Err(capacity_error("too many access sessions"));
         }
@@ -485,9 +477,9 @@ impl AccessAuthority {
         let absolute_deadline = invitation
             .as_ref()
             .map_or(now + self.policy.absolute_ttl, |grant| {
-                min_time(now + self.policy.absolute_ttl, grant.expires)
+                std::cmp::min(now + self.policy.absolute_ttl, grant.expires)
             });
-        let idle_deadline = min_time(now + self.policy.idle_ttl, absolute_deadline);
+        let idle_deadline = std::cmp::min(now + self.policy.idle_ttl, absolute_deadline);
         let token_digest = Sha256::digest(token.as_bytes()).into();
         let instance_id = instance_from_digest(&token_digest);
         state.sessions.insert(
@@ -495,14 +487,12 @@ impl AccessAuthority {
             AccessSession {
                 invitation,
                 token_digest,
-                principal_index: 0,
                 remote: None,
                 mode,
                 created: now,
                 absolute_deadline,
                 idle_deadline,
                 csrf: csrf_token.clone(),
-                revoked: false,
             },
         );
         Ok(LoginResult {
@@ -546,11 +536,10 @@ impl AccessAuthority {
                 .is_some_and(|remote| remote.binding == binding)
         }) {
             let remote = session.remote.as_ref().unwrap();
-            if session.revoked
-                || session
-                    .invitation
-                    .as_ref()
-                    .is_some_and(|grant| now >= grant.expires)
+            if session
+                .invitation
+                .as_ref()
+                .is_some_and(|grant| now >= grant.expires)
                 || remote.capability != context.capability
                 || remote.target != context.target_id
                 || remote.principal.scopes != context.scopes
@@ -562,9 +551,7 @@ impl AccessAuthority {
             session.idle_deadline = deadline;
             return Ok((remote.token.clone(), session.csrf.clone()));
         }
-        state.sessions.retain(|_, session| {
-            !session.revoked && now < session.absolute_deadline && now < session.idle_deadline
-        });
+        state.prune_sessions(now);
         if state.sessions.len() >= MAX_ACCESS_SESSIONS {
             return Err(capacity_error("too many access sessions"));
         }
@@ -581,13 +568,11 @@ impl AccessAuthority {
             AccessSession {
                 invitation: None,
                 token_digest: Sha256::digest(token.as_bytes()).into(),
-                principal_index: 0,
                 mode: AccessMode::Bearer,
                 created: now,
                 absolute_deadline: deadline,
                 idle_deadline: deadline,
                 csrf: csrf.clone(),
-                revoked: false,
                 remote: Some(RemoteAccess {
                     binding,
                     capability: context.capability,
@@ -607,6 +592,7 @@ impl AccessAuthority {
         capability: &str,
         target: &str,
     ) -> bool {
+        #[cfg(not(backend_role = "host"))]
         if let Some(remote) = &self.remote {
             return remote.call(serde_json::json!({"op":"target.permitted", "context":context,"capability":capability,"target":target})).unwrap_or(false);
         }
@@ -618,7 +604,9 @@ impl AccessAuthority {
                 session.remote.as_ref().is_none_or(|remote| {
                     remote.capability == capability
                         && (remote.target == target
-                            || matches!(capability, "vnc" | "ssh" | "rdp") && remote.target == "*")
+                            || remote.target == "*"
+                                && (cfg!(backend_role = "host")
+                                    || matches!(capability, "vnc" | "ssh" | "rdp")))
                 })
             })
     }
@@ -635,6 +623,7 @@ impl AccessAuthority {
     }
 
     pub(crate) fn is_connector_access(&self, context: &AccessContext) -> bool {
+        #[cfg(not(backend_role = "host"))]
         if let Some(remote) = &self.remote {
             return remote
                 .call(serde_json::json!({"op":"connector.session", "context":context}))
@@ -649,6 +638,7 @@ impl AccessAuthority {
 
     /// Returns the non-secret identifier for an authenticated access instance.
     pub fn instance_id(&self, context: &AccessContext) -> Result<String, ApiError> {
+        #[cfg(not(backend_role = "host"))]
         if let Some(remote) = &self.remote {
             return remote.call(serde_json::json!({"op":"instance", "context":context}));
         }
@@ -664,6 +654,7 @@ impl AccessAuthority {
     /// 已验证票据或内部编号查找；公开 Cookie/Bearer 必须先走 authenticate_token。
     /// 校验模式、空闲期限与绝对期限；读取不延长期限。
     pub fn resolve(&self, session_id: u64, mode: AccessMode) -> Result<AccessContext, ApiError> {
+        #[cfg(not(backend_role = "host"))]
         if let Some(remote) = &self.remote {
             return remote.call(serde_json::json!({"op":"resolve", "id":session_id, "mode":mode}));
         }
@@ -671,15 +662,7 @@ impl AccessAuthority {
         let now = self.clock.now();
         let state = self.lock_state();
         let session = state.sessions.get(&session_id).ok_or_else(unauthorized)?;
-        if session.revoked
-            || session
-                .invitation
-                .as_ref()
-                .is_some_and(|grant| now >= grant.expires)
-            || session.mode != mode
-            || now >= session.idle_deadline
-            || now >= session.absolute_deadline
-        {
+        if session.mode != mode || !session.active(now) {
             return Err(unauthorized());
         }
         let principal = match &session.remote {
@@ -687,7 +670,7 @@ impl AccessAuthority {
             None => self
                 .policy
                 .principals
-                .get(session.principal_index)
+                .first()
                 .cloned()
                 .ok_or_else(unauthorized)?,
         };
@@ -696,18 +679,8 @@ impl AccessAuthority {
             principal,
             mode: session.mode,
             csrf: session.csrf.clone(),
-            expires_at: session
-                .invitation
-                .as_ref()
-                .map_or(session.idle_deadline, |grant| {
-                    min_time(session.idle_deadline, grant.expires)
-                }),
-            absolute_expires_at: session
-                .invitation
-                .as_ref()
-                .map_or(session.absolute_deadline, |grant| {
-                    min_time(session.absolute_deadline, grant.expires)
-                }),
+            expires_at: session.limit(session.idle_deadline),
+            absolute_expires_at: session.limit(session.absolute_deadline),
             created_at: session.created,
         })
     }
@@ -731,6 +704,7 @@ impl AccessAuthority {
         value: &str,
         mode: AccessMode,
     ) -> Result<AccessContext, ApiError> {
+        #[cfg(not(backend_role = "host"))]
         if let Some(remote) = &self.remote {
             return remote
                 .call(serde_json::json!({"op":"authenticate", "token":value, "mode":mode}));
@@ -756,24 +730,12 @@ impl AccessAuthority {
             .sessions
             .get_mut(&context.session_id)
             .ok_or_else(unauthorized)?;
-        if session.revoked
-            || session
-                .invitation
-                .as_ref()
-                .is_some_and(|grant| now >= grant.expires)
-            || now >= session.idle_deadline
-            || now >= session.absolute_deadline
-        {
+        if !session.active(now) {
             return Err(unauthorized());
         }
         let csrf = random_token(24);
-        let deadline = session
-            .invitation
-            .as_ref()
-            .map_or(session.absolute_deadline, |grant| {
-                min_time(session.absolute_deadline, grant.expires)
-            });
-        session.idle_deadline = min_time(now + self.policy.idle_ttl, deadline);
+        session.idle_deadline =
+            (now + self.policy.idle_ttl).min(session.limit(session.absolute_deadline));
         session.csrf = csrf.clone();
         Ok((session.idle_deadline, csrf))
     }
@@ -790,7 +752,7 @@ impl AccessAuthority {
             Ok(())
         } else {
             Err(
-                ApiError::new(400, codes::INVALID_REQUEST, "invalid csrf token")
+                ApiError::invalid_request("invalid csrf token")
                     .retryable(true)
                     .with_details(ErrorDetails {
                         stage: Some("csrf".into()),
@@ -818,8 +780,9 @@ impl AccessAuthority {
         context: &AccessContext,
         channel: TicketChannel,
     ) -> Result<(String, SystemTime), ApiError> {
+        #[cfg(not(backend_role = "host"))]
         if let Some(remote) = &self.remote {
-            return remote.call(serde_json::json!({"op":"ticket.issue", "context":context, "channel":match channel {TicketChannel::Stream=>"stream",TicketChannel::Events=>"events"}}));
+            return remote.call(serde_json::json!({"op":"ticket.issue", "context":context, "channel":channel}));
         }
 
         let now = self.clock.now();
@@ -827,7 +790,7 @@ impl AccessAuthority {
         let expires = now + self.policy.ticket_ttl;
         let mut state = self.lock_state();
         // 先清理已过期票据，保证容量只受活跃票据影响。
-        state.tickets.retain(|_, t| now < t.expires && !t.consumed);
+        state.tickets.retain(|_, t| now < t.expires);
         if state.tickets.len() >= MAX_TICKETS {
             return Err(capacity_error("too many pending tickets"));
         }
@@ -837,7 +800,6 @@ impl AccessAuthority {
                 session_id: context.session_id,
                 channel,
                 expires,
-                consumed: false,
             },
         );
         Ok((ticket, expires))
@@ -849,8 +811,9 @@ impl AccessAuthority {
         ticket: &str,
         channel: TicketChannel,
     ) -> Result<AccessContext, ApiError> {
+        #[cfg(not(backend_role = "host"))]
         if let Some(remote) = &self.remote {
-            return remote.call(serde_json::json!({"op":"ticket.consume", "token":ticket, "channel":match channel {TicketChannel::Stream=>"stream",TicketChannel::Events=>"events"}}));
+            return remote.call(serde_json::json!({"op":"ticket.consume", "token":ticket, "channel":channel}));
         }
 
         if !ticket.starts_with(TICKET_PREFIX) {
@@ -858,27 +821,16 @@ impl AccessAuthority {
         }
         let now = self.clock.now();
         let mut state = self.lock_state();
-        let entry = state.tickets.get_mut(ticket).ok_or_else(unauthorized)?;
-        if entry.consumed || now >= entry.expires || entry.channel != channel {
+        let entry = state.tickets.get(ticket).ok_or_else(unauthorized)?;
+        if now >= entry.expires || entry.channel != channel {
             return Err(unauthorized());
         }
-        entry.consumed = true;
         let session_id = entry.session_id;
         state.tickets.remove(ticket);
+        let mode = state.sessions.get(&session_id).ok_or_else(unauthorized)?.mode;
         drop(state);
         // 票据只证明“这是本条会话发起的一次性授权”，仍按当前会话状态复核。
-        let mode = self.session_mode(session_id).ok_or_else(unauthorized)?;
         self.resolve(session_id, mode)
-    }
-
-    /// 会话当前访问模式；已撤销或不存在返回 `None`。
-    fn session_mode(&self, session_id: u64) -> Option<AccessMode> {
-        let state = self.lock_state();
-        state
-            .sessions
-            .get(&session_id)
-            .filter(|s| !s.revoked)
-            .map(|s| s.mode)
     }
 
     fn lock_state(&self) -> std::sync::MutexGuard<'_, AuthorityState> {
@@ -893,7 +845,7 @@ const MAX_ACCESS_SESSIONS: usize = 4096;
 const MAX_TICKETS: usize = 8192;
 
 fn capacity_error(message: &str) -> ApiError {
-    ApiError::new(429, codes::CAPACITY_EXCEEDED, message).retryable(true)
+    ApiError::capacity_exceeded(message).retryable(true)
 }
 
 /// 票据和会话 token 的统一前缀，便于区分两类值。
@@ -944,7 +896,7 @@ where
 }
 
 fn unauthorized() -> ApiError {
-    ApiError::new(401, codes::UNAUTHENTICATED, "access session required")
+    ApiError::unauthenticated("access session required")
 }
 
 fn digest(value: &str) -> [u8; 32] {
@@ -957,18 +909,15 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && bool::from(a.ct_eq(b))
 }
 
-fn min_time(a: SystemTime, b: SystemTime) -> SystemTime {
-    if a < b {
-        a
-    } else {
-        b
-    }
-}
-
 /// 实例标识经过域分隔的再次摘要，不可用作Cookie/Bearer凭据。
 fn instance_from_digest(digest: &[u8; 32]) -> String {
     let mut hash = Sha256::new();
-    hash.update(concat!(env!("PRODUCT_ID"), "/access-instance/v1\0").as_bytes());
+    hash.update(env!("PRODUCT_ID"));
+    hash.update(if cfg!(backend_role = "host") {
+        ":access-instance:v1\0"
+    } else {
+        "/access-instance/v1\0"
+    });
     hash.update(digest);
     format!("{:x}", hash.finalize())
 }
@@ -1070,18 +1019,93 @@ impl LoginLimiter {
 pub fn require_exact_origin(origin: Option<&str>, expected: &str) -> Result<(), ApiError> {
     match origin {
         Some(value) if value == expected => Ok(()),
-        Some(_) => Err(ApiError::new(403, codes::FORBIDDEN, "origin not allowed")),
-        None => Err(ApiError::new(
-            403,
-            codes::FORBIDDEN,
-            "Origin header required",
-        )),
+        Some(_) => Err(ApiError::forbidden("origin not allowed")),
+        None => Err(ApiError::forbidden("Origin header required")),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(backend_role = "host"))]
+    #[test]
+    fn unavailable_host_never_falls_back_to_valid_plugin_local_state() {
+        use crate::plugin_abi::{self, Buffer, HostApi};
+        extern "C" fn unavailable(
+            _: *mut std::ffi::c_void,
+            _: *const u8,
+            _: usize,
+            _: *mut Buffer,
+        ) -> i32 {
+            -1
+        }
+        let (mut auth, _) = authority();
+        let token = login(&auth, AccessMode::Bearer).access_token.unwrap();
+        let context = auth.authenticate_token(&token, AccessMode::Bearer).unwrap();
+        let (ticket, _) = auth.issue_ticket(&context, TicketChannel::Stream).unwrap();
+        assert!(auth.permits_target(&context, "ssh", "local"));
+        assert!(auth.invitation_allows(&context, "ssh"));
+        auth.remote = Some(crate::remote_access::RemoteAccess(HostApi {
+            abi_version: plugin_abi::ABI_VERSION,
+            struct_size: std::mem::size_of::<HostApi>(),
+            context: std::ptr::null_mut(),
+            access: unavailable,
+            free: plugin_abi::free,
+        }));
+        assert!(auth.authenticate_token(&token, AccessMode::Bearer).is_err());
+        assert!(auth.resolve(context.session_id, context.mode).is_err());
+        assert!(auth.instance_id(&context).is_err());
+        assert!(!auth.permits_target(&context, "ssh", "local"));
+        assert!(!auth.invitation_allows(&context, "ssh"));
+        assert!(auth.issue_ticket(&context, TicketChannel::Stream).is_err());
+        assert!(auth.consume_ticket(&ticket, TicketChannel::Stream).is_err());
+    }
+
+    #[test]
+    fn session_identity_and_target_scope_match_the_component() {
+        let host = env!("CARGO_PKG_NAME") == "webservice";
+        let domain = if host {
+            ":access-instance:v1\0"
+        } else {
+            "/access-instance/v1\0"
+        };
+        let mut hash = Sha256::new();
+        hash.update(env!("PRODUCT_ID"));
+        hash.update(domain);
+        hash.update([7; 32]);
+        assert_eq!(
+            instance_from_digest(&[7; 32]),
+            format!("{:x}", hash.finalize())
+        );
+        let (auth, _) = authority();
+        assert_eq!(
+            auth.create_invitation(60, vec!["custom-plugin".into()])
+                .is_ok(),
+            host
+        );
+        assert!(auth.create_invitation(60, vec!["internal".into()]).is_err());
+        for capability in ["desk", "ssh", "vnc", "rdp"] {
+            let (token, _) = auth
+                .connector_access(crate::backend_context::Context {
+                    session_id: capability.into(),
+                    generation: "1".into(),
+                    capability: capability.into(),
+                    target_id: "*".into(),
+                    scopes: vec!["session.connect".into()],
+                    expires: 2000,
+                    method: "GET".into(),
+                    path: "/fixture/".into(),
+                })
+                .unwrap();
+            let context = auth.authenticate_token(&token, AccessMode::Bearer).unwrap();
+            assert_eq!(
+                auth.permits_target(&context, capability, "local"),
+                host || capability != "desk"
+            );
+            assert!(!auth.permits_target(&context, "other", "local"));
+        }
+    }
 
     /// 链接和临时密码共享期限，已登录会话及续期也不能越过邀请截止时间。
     #[test]
@@ -1255,6 +1279,56 @@ mod tests {
             AccessAuthority::new(policy, "0123456789abcdef0123", clock.clone()).unwrap(),
             clock,
         )
+    }
+
+    #[cfg(backend_role = "host")]
+    fn connector_context(auth: &AccessAuthority, session: &str, capability: &str) -> AccessContext {
+        let (token, _) = auth
+            .connector_access(crate::backend_context::Context {
+                session_id: session.into(),
+                generation: "1".into(),
+                capability: capability.into(),
+                target_id: "local".into(),
+                scopes: vec!["session.connect".into(), "screen.view".into()],
+                expires: 2000,
+                method: "GET".into(),
+                path: "/fixture/".into(),
+            })
+            .unwrap();
+        auth.authenticate_token(&token, AccessMode::Bearer).unwrap()
+    }
+
+    #[cfg(backend_role = "host")]
+    #[test]
+    fn connector_refresh_proof_preserves_scope_expiry_and_revocation() {
+        let (auth, clock) = authority();
+        let old = connector_context(&auth, "original", "desk");
+        assert!(auth.connector_refresh_proof(&old).is_err());
+        let invitation = auth.create_invitation(600, vec!["desk".into()]).unwrap();
+        auth.unlock_connector_credential(&old, &invitation.token)
+            .unwrap();
+        let old = auth.resolve(old.session_id, old.mode).unwrap();
+        let proof = auth.connector_refresh_proof(&old).unwrap();
+        let next = connector_context(&auth, "refreshed", "desk");
+        auth.unlock_connector_credential(&next, &proof).unwrap();
+        assert!(auth.invitation_allows(&next, "desk"));
+        assert!(!auth.invitation_allows(&next, "ssh"));
+        assert_eq!(
+            auth.resolve(next.session_id, next.mode).unwrap().expires_at,
+            old.expires_at
+        );
+        let other = connector_context(&auth, "other-capability", "ssh");
+        assert!(auth.unlock_connector_credential(&other, &proof).is_err());
+        let tampered = proof.replacen("r1.1300.", "r1.1900.", 1);
+        assert_ne!(tampered, proof);
+        assert!(auth.unlock_connector_credential(&next, &tampered).is_err());
+        clock.advance(300);
+        assert!(auth.unlock_connector_credential(&next, &proof).is_err());
+        let fresh = auth
+            .connector_refresh_proof(&auth.resolve(next.session_id, next.mode).unwrap())
+            .unwrap();
+        auth.revoke_invitations().unwrap();
+        assert!(auth.unlock_connector_credential(&other, &fresh).is_err());
     }
 
     fn login(auth: &AccessAuthority, mode: AccessMode) -> LoginResult {
@@ -1496,6 +1570,7 @@ mod tests {
 
         let (ticket, _) = auth.issue_ticket(&context, TicketChannel::Stream).unwrap();
         assert!(auth.consume_ticket(&ticket, TicketChannel::Events).is_err());
+        assert!(auth.consume_ticket(&ticket, TicketChannel::Stream).is_ok());
 
         let (ticket, _) = auth.issue_ticket(&context, TicketChannel::Events).unwrap();
         clock.advance(31);
@@ -1634,4 +1709,10 @@ mod tests {
             .authenticate_token(&current, AccessMode::Cookie)
             .is_ok());
     }
+}
+
+#[cfg(backend_role = "host")]
+/// Random per-process transport credential; never published or logged.
+pub(crate) fn random_plugin_token() -> String {
+    random_token(32)
 }

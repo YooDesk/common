@@ -81,6 +81,10 @@ test('authorization refusal is not a connectivity failure and pre-abort sends no
   );
   let calls = 0;
   await assert.rejects(
+    negotiateSession({ ...options, path: 'invalid', fetchImpl: async () => calls++ }),
+    TypeError,
+  );
+  await assert.rejects(
     negotiateSession({
       ...options,
       signal: AbortSignal.abort(),

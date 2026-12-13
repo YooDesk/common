@@ -7,7 +7,8 @@ const code = source.slice(
   source.indexOf('function flush()'),
   source.indexOf('function pointerAt('),
 );
-const paste = source.slice(source.indexOf('function pasteKeys()'), source.indexOf('const profiles ='));
+const pasteStart = source.indexOf('function pasteKeys()');
+const paste = source.slice(pasteStart, source.indexOf('\n}', pasteStart) + 2);
 const clipboardCode=source.slice(source.indexOf('let clipboardReply ='),source.indexOf('const files = rdpFiles('));
 function fixture() {
   const timers = [];
@@ -121,5 +122,27 @@ test('a trailing coalesced move happens after the earlier button press', () => {
     { type: 'move', x: 5, y: 6 },
     { type: 'down' },
     { type: 'move', x: 70, y: 80 },
+  ]);
+});
+
+test('RDP scales pointer coordinates and preserves vertical then horizontal wheel order', () => {
+  const {context, sent} = fixture();
+  const handlers = {};
+  context.canvas = {
+    width: 800, height: 600, getBoundingClientRect: () => ({left: 10, top: 20, width: 400, height: 300}),
+    addEventListener: (name, handler) => { handlers[name] = handler; },
+  };
+  context.iron.RotationUnit = {Pixel: 0, Line: 1, Page: 2};
+  context.iron.DeviceEvent.wheelRotations = (vertical, amount, unit) => ({vertical, amount, unit});
+  vm.runInContext(source.slice(source.indexOf('function pointerAt('), source.indexOf('let handledAt')), context);
+  handlers.pointermove({clientX: 410, clientY: 170});
+  handlers.wheel({deltaMode: 1, deltaY: -40000, deltaX: 1.6, preventDefault() {}});
+  handlers.wheel({deltaMode: 9, deltaY: 0, deltaX: 40000, preventDefault() {}});
+  context.flush();
+  assert.deepEqual(sent[0], [
+    {type: 'move', x: 799, y: 300},
+    {vertical: true, amount: 32767, unit: 1},
+    {vertical: false, amount: -2, unit: 1},
+    {vertical: false, amount: -32767, unit: 0},
   ]);
 });

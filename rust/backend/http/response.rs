@@ -6,7 +6,7 @@
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 
-use crate::json::{codes, to_json_bytes, ApiError, SuccessEnvelope};
+use crate::json::{to_json_bytes, ApiError, SuccessEnvelope};
 
 /// 统一 JSON 响应包装。
 pub struct ApiResponse {
@@ -67,11 +67,11 @@ pub fn no_content() -> Response {
 /// 校验 `X-Request-ID`：缺失时返回明确错误（写操作必须显式）。
 pub fn require_request_id(value: Option<&HeaderValue>) -> Result<String, ApiError> {
     let value = value.ok_or_else(|| {
-        ApiError::new(400, codes::INVALID_REQUEST, "X-Request-ID header required")
+        ApiError::invalid_request("X-Request-ID header required")
     })?;
     let text = value
         .to_str()
-        .map_err(|_| ApiError::new(400, codes::INVALID_REQUEST, "invalid X-Request-ID"))?;
+        .map_err(|_| ApiError::invalid_request("invalid X-Request-ID"))?;
     validate_request_id(text)?;
     Ok(text.to_string())
 }
@@ -86,11 +86,7 @@ pub fn request_id_or_generated(value: Option<&HeaderValue>) -> Result<String, Ap
 
 fn validate_request_id(text: &str) -> Result<(), ApiError> {
     if text.is_empty() || text.len() > 128 || !text.is_ascii() {
-        return Err(ApiError::new(
-            400,
-            codes::INVALID_REQUEST,
-            "X-Request-ID must be 1..=128 ASCII characters",
-        ));
+        return Err(ApiError::invalid_request("X-Request-ID must be 1..=128 ASCII characters"));
     }
     Ok(())
 }
@@ -132,7 +128,7 @@ mod tests {
 
     #[test]
     fn failure_envelope_shape() {
-        let error = ApiError::new(404, codes::NOT_FOUND, "x");
+        let error = ApiError::not_found("x");
         let response = failure(&error, "req");
         assert_eq!(response.status, StatusCode::NOT_FOUND);
         let value: serde_json::Value = serde_json::from_slice(&response.body).unwrap();

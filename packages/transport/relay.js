@@ -1,4 +1,5 @@
-import { YamuxConnection, DC_MAX_FRAME_BODY } from './yamux.js';
+import { watchDeadline } from './wait-queue.js';
+import { YamuxConnection, CARRIER_LIMITS } from './yamux.js';
 import { bindMux } from './channel.js';
 import { RemoteHTTP, validateContext } from './http.js';
 import { RemoteSocket } from './socket.js';
@@ -38,24 +39,24 @@ export async function connectRelay({
   let attemptTimer;
   let attempts = 0;
   let mux;
-  let timer;
+  const selectedPair = async () => ({ local: 'websocket', remote: 'websocket' });
   let drainPoller;
   let completed = false;
-  const opened = new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
+    const finish = () => {
+      completed = true;
+      stopDeadline();
+    };
     const fail = (error) => {
       if (completed) return;
-      completed = true;
-      signal?.removeEventListener('abort', abort);
-      clearTimeout(timer);
+      finish();
       clearTimeout(attemptTimer);
       drainPoller?.reset();
       mux?._close();
       ws?.close();
       reject(error);
     };
-    const abort = () => fail(signal.reason);
-    signal?.addEventListener('abort', abort, { once: true });
-    timer = setTimeout(() => fail(new Error('relay binding deadline exceeded')), timeoutMs);
+    const stopDeadline = watchDeadline(signal, timeoutMs, 'relay binding deadline exceeded', undefined, fail);
     const dial = () => {
       let current;
       try {
@@ -85,106 +86,74 @@ export async function connectRelay({
         mux?._close();
         if (!completed) fail(new Error('relay connection closed'));
       });
-      current.addEventListener(
-        'open',
-        () => {
-          if (completed || ws !== current) {
-            current.close();
-            return;
-          }
-          clearTimeout(attemptTimer);
-          try {
-            ws.send(JSON.stringify(deviceBind));
-          } catch (error) {
-            fail(error);
-            return;
-          }
-          if (acceptCarrier) {
-            const selectedPair = async () => ({ local: 'websocket', remote: 'websocket' });
-            void Promise.resolve()
-              .then(() => {
-                if (!completed) return acceptCarrier(ws, selectedPair);
-              })
-              .then(() => {
-                if (completed) return;
-                completed = true;
-                clearTimeout(timer);
-                signal?.removeEventListener('abort', abort);
-                resolve({ selectedPair, close: () => ws.close(1000, 'done') });
-              })
-              .catch(fail);
-            return;
-          }
-          const sample = () => {
-            if (ws.readyState !== WebSocket.OPEN) return;
-            if (ws.bufferedAmount > 32768) { drainPoller.wait(); return; }
-            drainPoller.reset();
-            mux.resumeWrites();
-          };
-          drainPoller = new DrainPoller(sample);
-          mux = new YamuxConnection(
-            (frame) => {
-              if (ws.readyState !== WebSocket.OPEN) return false;
-              ws.send(frame);
-              return true;
-            },
-            {
-              maxFrameBody: DC_MAX_FRAME_BODY,
-              autoConsume: false,
-              maxStreams: 256,
-              maxSendQueue: 262144,
-              canSendFrame(size, tag) {
-                if (ws.readyState !== WebSocket.OPEN) return false;
-                const limit = 65536 + (size === 12 || tag !== 0 ? 16384 : 0);
-                if (ws.bufferedAmount + size <= limit) return true;
-                drainPoller.wait();
-                return false;
-              },
-            },
-          );
-          mux.onClose = () => {
-            drainPoller.reset();
-            ws.close();
-          };
-          ws.addEventListener('message', (event) => {
-            if (!(event.data instanceof ArrayBuffer)) {
-              fail(new TypeError('binary relay required'));
-              return;
-            }
-            mux.feed(new Uint8Array(event.data));
-          });
-          void bindMux(mux, grant)
-            .then((leaseVersion) => {
-              if (completed) {
-                mux._close();
-                return;
-              }
-              completed = true;
-              signal?.removeEventListener('abort', abort);
-              clearTimeout(timer);
-              resolve({
-                mux,
-                http: new RemoteHTTP(mux, context),
-                leaseVersion,
-                openSocket(url, protocols) {
-                  return new RemoteSocket(this.http, url, protocols);
-                },
-                close() {
-                  drainPoller.reset();
-                  mux._close();
-                  ws.close(1000, 'done');
-                },
-                async selectedPair() {
-                  return { local: 'websocket', remote: 'websocket' };
-                },
-              });
-            })
-            .catch(fail);
-        },
-        { once: true },
-      );
+      current.addEventListener('open', () => {
+        if (completed || ws !== current) return current.close();
+        clearTimeout(attemptTimer);
+        void bind(current).catch(fail);
+      }, { once: true });
     };
+    async function bind(socket) {
+      socket.send(JSON.stringify(deviceBind));
+      if (acceptCarrier) {
+        await Promise.resolve();
+        if (completed) return;
+        await acceptCarrier(socket, selectedPair);
+        if (completed) return;
+        finish();
+        resolve({ selectedPair, close: () => socket.close(1000, 'done') });
+        return;
+      }
+      const sample = () => {
+        if (socket.readyState !== WebSocket.OPEN) return;
+        if (socket.bufferedAmount > 32768) { drainPoller.wait(); return; }
+        drainPoller.reset();
+        mux.resumeWrites();
+      };
+      drainPoller = new DrainPoller(sample);
+      mux = new YamuxConnection(
+        (frame) => {
+          if (socket.readyState !== WebSocket.OPEN) return false;
+          socket.send(frame);
+          return true;
+        },
+        {
+          ...CARRIER_LIMITS,
+          canSendFrame(size, tag) {
+            if (socket.readyState !== WebSocket.OPEN) return false;
+            const limit = 65536 + (size === 12 || tag !== 0 ? 16384 : 0);
+            if (socket.bufferedAmount + size <= limit) return true;
+            drainPoller.wait();
+            return false;
+          },
+        },
+      );
+      mux.onClose = () => {
+        drainPoller.reset();
+        socket.close();
+      };
+      socket.addEventListener('message', (event) => {
+        if (!(event.data instanceof ArrayBuffer)) {
+          fail(new TypeError('binary relay required'));
+          return;
+        }
+        mux.feed(new Uint8Array(event.data));
+      });
+      const leaseVersion = await bindMux(mux, grant);
+      if (completed) return mux._close();
+      const http = new RemoteHTTP(mux, context);
+      finish();
+      resolve({
+        mux, http, leaseVersion, selectedPair,
+        openSocket(url, protocols) {
+          return new RemoteSocket(this.http, url, protocols);
+        },
+        close() {
+          drainPoller.reset();
+          mux._close();
+          socket.close(1000, 'done');
+        },
+      });
+    }
     dial();
   });
-  return opened;
 }

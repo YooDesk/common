@@ -1,3 +1,4 @@
+import { waitOrAbort } from './drain-poller.js';
 import { renewSession, LeaseRenewalTimeout } from './session.js';
 
 const owners = new WeakSet();
@@ -25,21 +26,6 @@ export function renewalDelay({
     throw new RangeError('invalid bounded lease schedule');
   const deadline = anchorMono + expiry - anchorWall - expiryMargin;
   return Math.max(0, Math.min(attemptMono + intervalMs, deadline) - nowMono);
-}
-
-function wait(delay, signal) {
-  if (signal.aborted) return Promise.reject(signal.reason);
-  return new Promise((resolve, reject) => {
-    const finish = (aborted, error) => {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', abort);
-      if (aborted) reject(error);
-      else resolve();
-    };
-    const abort = () => finish(true, signal.reason);
-    const timer = setTimeout(() => finish(false), delay);
-    signal.addEventListener('abort', abort, { once: true });
-  });
 }
 
 // 在业务连接ready后启动；一个控制实例只允许一个维护任务。
@@ -76,66 +62,30 @@ export async function maintainSessionLease({
   const anchorMono = performance.now();
   let attemptMono = anchorMono;
   let current = Object.freeze({ ...session });
-  renewalDelay({
+  const nextDelay = nowMono => renewalDelay({
     expiresAt: current.lease_expires_at,
     anchorWall,
     anchorMono,
     attemptMono,
-    nowMono: anchorMono,
+    nowMono,
     intervalMs,
   });
+  nextDelay(anchorMono);
   if (owners.has(control)) throw new Error('signaling lease already maintained');
   owners.add(control);
   const lifetime = new AbortController();
-  const wake = new AbortController();
-  const terminate = (reason) => {
-    lifetime.abort(reason);
-    wake.abort(reason);
-  };
-  const stop = () => terminate(signal.reason);
-  let handoffRequested = false;
+  const stop = () => lifetime.abort(signal.reason);
   let handedOff = false;
-  const handoff = () => {
-    handoffRequested = true;
-    wake.abort(new Error('lease maintenance handoff requested'));
-  };
   let unsubscribe = () => {};
   try {
+    const wake = handoffSignal ? AbortSignal.any([lifetime.signal, handoffSignal]) : lifetime.signal;
     if (signal?.aborted) stop();
     signal?.addEventListener('abort', stop, { once: true });
-    if (handoffSignal?.aborted) handoff();
-    handoffSignal?.addEventListener('abort', handoff, { once: true });
-    unsubscribe = control.onClose((error) => terminate(error ?? new Error('signaling closed')));
+    unsubscribe = control.onClose((error) => lifetime.abort(error ?? new Error('signaling closed')));
     if (typeof unsubscribe !== 'function') throw new TypeError('lease close subscription required');
-    for (;;) {
-      if (lifetime.signal.aborted) throw lifetime.signal.reason;
-      if (handoffRequested) {
-        handedOff = true;
-        return current;
-      }
-      const delay = renewalDelay({
-        expiresAt: current.lease_expires_at,
-        anchorWall,
-        anchorMono,
-        attemptMono,
-        nowMono: performance.now(),
-        intervalMs,
-      });
-      try {
-        await wait(delay, wake.signal);
-      } catch (error) {
-        if (lifetime.signal.aborted) throw lifetime.signal.reason;
-        if (handoffRequested) {
-          handedOff = true;
-          return current;
-        }
-        throw error;
-      }
-      if (lifetime.signal.aborted) throw lifetime.signal.reason;
-      if (handoffRequested) {
-        handedOff = true;
-        return current;
-      }
+    while (!wake.aborted) {
+      await waitOrAbort(nextDelay(performance.now()), wake);
+      if (wake.aborted) break;
       attemptMono = performance.now();
       const renewal = {
         origin,
@@ -164,10 +114,12 @@ export async function maintainSessionLease({
       }
       onUpdate?.(current);
     }
+    lifetime.signal.throwIfAborted();
+    handedOff = true;
+    return current;
   } finally {
     lifetime.abort(new Error('lease maintenance stopped'));
     signal?.removeEventListener('abort', stop);
-    handoffSignal?.removeEventListener('abort', handoff);
     if (typeof unsubscribe === 'function') unsubscribe();
     owners.delete(control);
     if (!handedOff) control.close();

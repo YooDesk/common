@@ -154,6 +154,11 @@ test('real media capability readiness and suspension settle waiters without clos
   }finally{peer.close();}
   const pendingPeer=new MediaPeerV2(new EventTarget());
   try{
+    const controller = new AbortController();
+    const waiting = pendingPeer.whenAvailable({signal:controller.signal});
+    controller.abort(false);
+    await assert.rejects(waiting, error => error === false);
+    assert.equal(pendingPeer.readyWaiters.size, 0);
     const rejected=assert.rejects(pendingPeer.whenAvailable(),/suspended/);pendingPeer.disable();await rejected;
     assert.equal(pendingPeer.readyWaiters.size,0);
   }finally{pendingPeer.close();}

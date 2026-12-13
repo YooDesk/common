@@ -222,6 +222,25 @@ test('renewal preserves absolute expiry and logout cancels scheduled renewal', a
   assert.equal(logout.timers.size, 0);
 });
 
+test('a delayed page restore cannot restart renewal after logout', async () => {
+  const fixture = harness();
+  await fixture.start();
+  fixture.windowEvents.get('pagehide')();
+  let resume;
+  fixture.intercept((send, url, options) => {
+    const response = send(url, options);
+    if (resume || !url.endsWith('/session/')) return response;
+    return new Promise(resolve => { resume = () => resolve(response); });
+  });
+  const restoring = fixture.windowEvents.get('pageshow')({ persisted: true });
+  await new Promise(resolve => setImmediate(resolve));
+  await fixture.elements.get('logout').onclick();
+  resume();
+  await restoring;
+  assert.equal(fixture.timers.size, 0);
+  assert.equal(fixture.disconnected, 1);
+});
+
 test('back-forward cache pauses timers and restores renewal on pageshow', async () => {
   const h = harness();
   await h.start();

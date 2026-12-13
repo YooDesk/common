@@ -1,4 +1,5 @@
 // 将权威 control-v2 Schema 编译为无 eval 的浏览器校验器；产物必须随协议一起复核。
+import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -10,57 +11,54 @@ import { format, resolveConfig } from 'prettier';
 
 const root = new URL('./', import.meta.url);
 const input = await readFile(new URL('protocol/control-v2.schema.json', root), 'utf8');
-// AJV 的 strictRequired 要求 required 与 properties 在同一子句声明，
-// control-v2 依 JSON Schema 2020 在祖先定义字段、在 then 中要求出现。
-// 仅在编译副本中重复已有的相同字段约束；不改原定义、不关闭任何校验。
-function localRequiredDefinitions(value, inherited = {}) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-  const node = structuredClone(value);
-  const known = { ...inherited };
-  for (const [name, definition] of Object.entries(node.properties ?? {}))
-    known[name] =
-      definition && typeof definition === 'object'
-        ? { ...inherited[name], ...definition }
-        : definition;
+function dispatchByType({ allOf, ...schema }) {
+  const types = allOf.map((rule) => rule.if.properties.type.const);
+  assert.deepEqual(schema.properties.type, { enum: types });
+  assert.ok(schema.required.includes('type') && !schema.oneOf && !schema.discriminator);
+  schema.properties.type = { type: 'string' };
+  schema.discriminator = { propertyName: 'type' };
+  schema.oneOf = allOf.map((rule, index) => {
+    const properties = { type: { const: types[index] } };
+    assert.deepEqual(rule, { if: { properties, required: ['type'] }, then: rule.then });
+    assert.ok(rule.then.properties && !Object.hasOwn(rule.then.properties, 'type'));
+    return { ...rule.then, properties: { ...properties, ...rule.then.properties } };
+  });
+  return schema;
+}
+
+function declareInheritedProperties(node, inherited = {}) {
+  if (!node || typeof node !== 'object') return;
   for (const name of node.required ?? []) {
-    if (!Object.hasOwn(node.properties ?? {}, name) && Object.hasOwn(known, name)) {
-      if (node.additionalProperties === false)
-        throw new Error('Cannot duplicate inherited property under additionalProperties=false');
+    if (!Object.hasOwn(node.properties ?? {}, name) && Object.hasOwn(inherited, name)) {
+      assert.equal(node.additionalProperties, undefined);
       node.properties ??= {};
-      node.properties[name] = structuredClone(known[name]);
+      node.properties[name] = true;
     }
   }
-  for (const key of ['if', 'then', 'else', 'not'])
-    if (node[key]) node[key] = localRequiredDefinitions(node[key], known);
+  for (const [name, child] of Object.entries(node.properties ?? {})) {
+    if (child.contains && inherited[name]?.type === 'array') child.type ??= 'array';
+    declareInheritedProperties(child);
+  }
+  const known = { ...inherited, ...node.properties };
+  for (const key of ['if', 'then', 'else', 'not']) declareInheritedProperties(node[key], known);
   for (const key of ['allOf', 'anyOf', 'oneOf'])
-    if (node[key]) node[key] = node[key].map((child) => localRequiredDefinitions(child, known));
-  for (const key of ['properties', '$defs', 'patternProperties'])
-    if (node[key])
-      for (const name of Object.keys(node[key])) {
-        const child = node[key][name];
-        if (
-          key === 'properties' &&
-          child &&
-          typeof child === 'object' &&
-          child.type === undefined &&
-          inherited[name]?.type !== undefined
-        )
-          child.type = structuredClone(inherited[name].type);
-        node[key][name] = localRequiredDefinitions(child);
-      }
-  for (const key of ['items', 'contains', 'additionalProperties'])
-    if (node[key] && typeof node[key] === 'object') node[key] = localRequiredDefinitions(node[key]);
-  return node;
+    for (const child of node[key] ?? []) declareInheritedProperties(child, known);
+  for (const child of Object.values(node.$defs ?? {})) declareInheritedProperties(child);
+  declareInheritedProperties(node.items);
 }
 const ajv = new Ajv2020({
   strict: true,
+  discriminator: true,
+  inlineRefs: false,
   allErrors: false,
   coerceTypes: false,
   removeAdditional: false,
   code: { source: true },
 });
 addFormats(ajv);
-const validate = ajv.compile(localRequiredDefinitions(JSON.parse(input)));
+const schema = dispatchByType(JSON.parse(input));
+declareInheritedProperties(schema);
+const validate = ajv.compile(schema);
 const code = standaloneCode(ajv, validate);
 const compiled = await build({
   stdin: {

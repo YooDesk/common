@@ -1,3 +1,5 @@
+import { parseWireObject } from './wire-json.js';
+
 // 媒体 v1 边界；payload 保持不透明，不能作为 yamux 的可丢弃字节流。
 export const MEDIA_HEADER = 32;
 export const MEDIA_FRAGMENT = 4096;
@@ -19,55 +21,30 @@ const uint = (value, minimum = 0, maximum = 0xffffffff) => Number.isInteger(valu
 const nonce = (value) => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value) && !/^0+$/.test(value);
 const flagsValid = (flags) => flags === 0 || flags === 1 || flags === 3;
 
-// 控制协议只用平面对象。先验证 JSON 语法，再保留字段词元，以拒绝重复键
-// （含转义后的重复键）；普通 JSON.parse 会静默覆盖它们。
-function flatControl(text) {
-  if (typeof text !== 'string' || new TextEncoder().encode(text).length > 1024)
-    throw new TypeError('media control size');
-  JSON.parse(text);
-  let at = 0;
-  const values = Object.create(null);
-  const string = /"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y;
-  const scalar = /(?:"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/y;
-  const whitespace = () => { while (/\s/.test(text[at] || '') && at < text.length) at++; };
-  const take = (character) => { whitespace(); if (text[at++] !== character) throw new TypeError('media control syntax'); };
-  const token = (pattern) => {
-    whitespace(); pattern.lastIndex = at;
-    const match = pattern.exec(text);
-    if (!match) throw new TypeError('media control scalar');
-    at = pattern.lastIndex;
-    return JSON.parse(match[0]);
-  };
-  take('{');
-  whitespace();
-  while (text[at] !== '}') {
-    const key = token(string);
-    if (Object.hasOwn(values, key)) throw new TypeError('media control duplicate');
-    take(':'); values[key] = token(scalar); whitespace();
-    if (text[at] === '}') break;
-    take(',');
-  }
-  take('}'); whitespace();
-  if (at !== text.length) throw new TypeError('media control suffix');
-  return values;
+export function flatControl(text) {
+  return Object.assign(Object.create(null), parseWireObject(text, 1024, 1));
 }
 
 export function decodeMediaControl(text, profile = 'legacy200') {
-  const selected = mediaProfile(profile);
+  return mediaControl(text, 1, mediaProfile(profile).ttlMs, validateMediaDescription);
+}
+
+export function mediaControl(text, version, ttlMs, validateFrame) {
   const control = flatControl(text);
   const keys = control.kind === 'hello'
     ? ['kind', 'v', 'peer', 'fragmentBytes', 'frameBytes', 'flows', 'ttlMs']
     : control.kind === 'frame' ? ['kind', 'v', 'peer', 'flow', 'epoch', 'message', 'total', 'flags']
       : ['kind', 'v', 'peer', 'flow', 'nonce'];
+  if (version === 2 && control.kind === 'frame') keys.push('required');
   if (Object.keys(control).length !== keys.length || !keys.every((key) => Object.hasOwn(control, key)) ||
-      control.v !== 1 || !nonce(control.peer)) throw new TypeError('media control fields');
+      control.v !== version || !nonce(control.peer)) throw new TypeError('media control fields');
   if (control.kind === 'hello') {
     if (control.fragmentBytes !== MEDIA_FRAGMENT || control.frameBytes !== MEDIA_FRAME ||
-        control.flows !== MEDIA_FLOWS || control.ttlMs !== selected.ttlMs) throw new TypeError('media profile invalid');
+        control.flows !== MEDIA_FLOWS || control.ttlMs !== ttlMs) throw new TypeError('media profile invalid');
   } else if (control.kind === 'frame') {
-    if (!uint(control.flow, 1) || !uint(control.epoch, 1) || !uint(control.total, 1, MEDIA_FRAME) ||
-        !flagsValid(control.flags) || typeof control.message !== 'string' || !/^[1-9][0-9]{0,19}$/.test(control.message) ||
-        BigInt(control.message) > 0xffffffffffffffffn) throw new TypeError('media announcement invalid');
+    if (typeof control.message !== 'string' || !/^[1-9][0-9]{0,19}$/.test(control.message))
+      throw new TypeError('media announcement invalid');
+    validateFrame({...control, message: BigInt(control.message)});
   } else if (!['bind', 'ready'].includes(control.kind) || !uint(control.flow, 1) || !nonce(control.nonce)) {
     throw new TypeError('media binding invalid');
   }
@@ -86,35 +63,48 @@ export function validateMediaDescription(frame) {
     throw new TypeError('media message invalid');
 }
 
-function validateFragment(frame) {
-  validateMediaDescription(frame);
-  if (!uint(frame.offset) || !(frame.data instanceof Uint8Array) || frame.data.length === 0 ||
-      frame.data.length > MEDIA_FRAGMENT || frame.offset + frame.data.length > frame.total) {
-    throw new TypeError('media fragment invalid');
+export function fragmentCodec(version, validate) {
+  const dependent = version === 2;
+  const header = dependent ? 40 : MEDIA_HEADER;
+  const magic = dependent ? 50 : 49;
+  const tail = header - 12;
+  function check(frame) {
+    validate(frame);
+    if (!uint(frame.offset) || !(frame.data instanceof Uint8Array) || !frame.data.length ||
+        frame.data.length > MEDIA_FRAGMENT || frame.offset + frame.data.length > frame.total)
+      throw new TypeError(dependent ? 'v2 fragment range' : 'media fragment invalid');
   }
+  function decode(bytes) {
+    if (!(bytes instanceof Uint8Array) || bytes.length <= header || bytes.length > header + MEDIA_FRAGMENT ||
+        bytes[0] !== 89 || bytes[1] !== 68 || bytes[2] !== 77 || bytes[3] !== magic ||
+        bytes[header - 3] || bytes[header - 2] || bytes[header - 1])
+      throw new TypeError(dependent ? 'v2 fragment header' : 'media fragment header');
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const frame = {flow: view.getUint32(4), epoch: view.getUint32(8), message: view.getBigUint64(12)};
+    if (dependent) frame.required = view.getBigUint64(20);
+    frame.total = view.getUint32(tail);
+    frame.offset = view.getUint32(tail + 4);
+    frame.flags = bytes[header - 4];
+    frame.data = bytes.subarray(header);
+    check(frame);
+    return frame;
+  }
+  function encode(frame) {
+    check(frame);
+    const bytes = new Uint8Array(header + frame.data.length);
+    const view = new DataView(bytes.buffer);
+    bytes.set([89, 68, 77, magic]);
+    view.setUint32(4, frame.flow); view.setUint32(8, frame.epoch); view.setBigUint64(12, frame.message);
+    if (dependent) view.setBigUint64(20, frame.required);
+    view.setUint32(tail, frame.total); view.setUint32(tail + 4, frame.offset);
+    bytes[header - 4] = frame.flags;
+    bytes.set(frame.data, header);
+    return bytes;
+  }
+  return {encode, decode};
 }
 
-export function decodeMediaFragment(bytes) {
-  if (!(bytes instanceof Uint8Array) || bytes.length <= MEDIA_HEADER || bytes.length > MEDIA_HEADER + MEDIA_FRAGMENT ||
-      bytes[0] !== 89 || bytes[1] !== 68 || bytes[2] !== 77 || bytes[3] !== 49 || bytes[29] || bytes[30] || bytes[31])
-    throw new TypeError('media fragment header');
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const frame = { flow: view.getUint32(4), epoch: view.getUint32(8), message: view.getBigUint64(12),
-    total: view.getUint32(20), offset: view.getUint32(24), flags: bytes[28], data: bytes.subarray(MEDIA_HEADER) };
-  validateFragment(frame);
-  return frame;
-}
-
-export function encodeMediaFragment(frame) {
-  validateFragment(frame);
-  const bytes = new Uint8Array(MEDIA_HEADER + frame.data.length);
-  const view = new DataView(bytes.buffer);
-  bytes.set([89, 68, 77, 49]);
-  view.setUint32(4, frame.flow); view.setUint32(8, frame.epoch); view.setBigUint64(12, frame.message);
-  view.setUint32(20, frame.total); view.setUint32(24, frame.offset); bytes[28] = frame.flags;
-  bytes.set(frame.data, MEDIA_HEADER);
-  return bytes;
-}
+export const {encode: encodeMediaFragment, decode: decodeMediaFragment} = fragmentCodec(1, validateMediaDescription);
 
 export function decodeMediaEnvelope(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length <= MEDIA_ENVELOPE || bytes.length > MEDIA_FRAME ||
@@ -129,6 +119,10 @@ export function decodeMediaEnvelope(bytes) {
 
 // 完整媒体 WS 使用独立边界校验，不能喂给仍有半帧状态的可靠 WS parser。
 export function decodeMediaWsFrame(bytes) {
+  return decodeMediaEnvelope(mediaWsPayload(bytes, MEDIA_ENVELOPE));
+}
+
+export function mediaWsPayload(bytes, envelopeSize) {
   if (!(bytes instanceof Uint8Array) || bytes.length < 2 || bytes[0] !== 0x82 || bytes[1] & 0x80)
     throw new TypeError('media websocket profile');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -144,7 +138,7 @@ export function decodeMediaWsFrame(bytes) {
     if (wide < 65536n || wide > BigInt(MEDIA_FRAME - header)) throw new TypeError('media websocket length budget');
     length = Number(wide);
   }
-  if (length <= MEDIA_ENVELOPE || header + length > MEDIA_FRAME || bytes.length !== header + length)
+  if (length <= envelopeSize || header + length > MEDIA_FRAME || bytes.length !== header + length)
     throw new TypeError('media websocket frame boundary');
-  return decodeMediaEnvelope(bytes.subarray(header));
+  return bytes.subarray(header);
 }

@@ -1,4 +1,5 @@
-import { $, base, request } from './access.js';
+import { saveBlob } from './browser.js';
+import { $, sessionURL, request } from './access.js';
 
 // 文件操作绑定发起时的 SSH 标签与业务会话，切标签不会把响应写进其他主机。
 export function filePanel(current, error) {
@@ -6,7 +7,6 @@ export function filePanel(current, error) {
     queued = Promise.resolve(),
     action = null;
   const tasks = new Set();
-  const sessionURL = (tab) => `${base}sessions/${tab.session.business_session_id}/`;
   const join = (path, name) => (path ? `${path}/${name}` : name);
   function dialog(title, description, initial = null) {
     return new Promise((resolve) => {
@@ -52,7 +52,7 @@ export function filePanel(current, error) {
       let cursor = null;
       do {
         const data = await request(
-          `${sessionURL(tab)}entries/?path=${encodeURIComponent(path)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+          `${sessionURL(tab.session)}entries/?path=${encodeURIComponent(path)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
         );
         entries.push(...data.items);
         cursor = data.next_cursor;
@@ -96,41 +96,13 @@ export function filePanel(current, error) {
               list();
             } else download(tab, entry);
           };
-          for (const [label, fn] of [
-            [
-              '改名',
-              async () => {
-                const to = await dialog('重命名', entry.name, entry.name);
-                if (to === null) return;
-                await request(`${sessionURL(tab)}entries/`, {
-                  method: 'PATCH',
-                  body: { from: entry.path, to: join(tab.path, to) },
-                });
-              },
-            ],
-            [
-              '删除',
-              async () => {
-                if (
-                  !(await dialog(
-                    '删除',
-                    `确认删除 ${entry.name}${entry.type === 'directory' ? ' 及其全部内容' : ''}？`,
-                  ))
-                )
-                  return;
-                await request(`${sessionURL(tab)}entries/`, {
-                  method: 'DELETE',
-                  body: { path: entry.path, recursive: entry.type === 'directory' },
-                });
-              },
-            ],
-          ]) {
+          for (const [label, method] of [['改名', 'PATCH'], ['删除', 'DELETE']]) {
             const button = document.createElement('button');
             button.className = 'entry-action';
             button.textContent = label;
             button.onclick = async () => {
               try {
-                await fn();
+                await editEntry(tab, entry, method);
                 if (current() === tab) await list();
               } catch (e) {
                 error(e.message);
@@ -141,6 +113,16 @@ export function filePanel(current, error) {
           return li;
         }),
     );
+  }
+  async function editEntry(tab, entry, method) {
+    const recursive = entry.type === 'directory';
+    const rename = method === 'PATCH';
+    const answer = rename
+      ? await dialog('重命名', entry.name, entry.name)
+      : await dialog('删除', `确认删除 ${entry.name}${recursive ? ' 及其全部内容' : ''}？`);
+    if (answer === null) return;
+    const body = rename ? { from: entry.path, to: join(tab.path, answer) } : { path: entry.path, recursive };
+    await request(`${sessionURL(tab.session)}entries/`, { method, body });
   }
   function makeTask(tab, name) {
     const item = document.createElement('li'),
@@ -157,29 +139,24 @@ export function filePanel(current, error) {
     const task = {
       tab,
       sid: tab.session.business_session_id,
-      url: sessionURL(tab),
-      name,
+      url: sessionURL(tab.session),
       item,
       progress,
       detail,
       cancel,
       controller: new AbortController(),
-      cancelled: false,
       finished: false,
       id: null,
       offset: 0,
       total: 0,
       start: performance.now(),
     };
-    task.cancel.onclick = () => {
-      task.cancelled = true;
-      task.controller.abort();
-    };
+    task.cancel.onclick = () => task.controller.abort();
     tasks.add(task);
     return task;
   }
   function check(task) {
-    if (task.cancelled || task.sid !== task.tab.session?.business_session_id)
+    if (task.controller.signal.aborted || task.sid !== task.tab.session?.business_session_id)
       throw new DOMException('传输已取消', 'AbortError');
   }
   function update(task) {
@@ -206,7 +183,7 @@ export function filePanel(current, error) {
         task.detail.textContent = '已完成';
       } catch (e) {
         task.detail.textContent =
-          task.cancelled || e.name === 'AbortError' ? '已取消' : `失败：${e.message}`;
+          task.controller.signal.aborted || e.name === 'AbortError' ? '已取消' : `失败：${e.message}`;
         await cleanup(task);
       } finally {
         task.finished = true;
@@ -215,21 +192,25 @@ export function filePanel(current, error) {
     });
     return queued;
   }
+  async function createTransfer(task, details) {
+    // 创建响应即使在取消后到达也记下编号并在 finally 回收。
+    const created = await request(`${task.url}transfers/`, {
+      method: 'POST',
+      body: { ...details, conflict: 'fail' },
+    });
+    task.id = created.transfer_id;
+  }
+  function completeTransfer(task) {
+    return request(`${task.url}transfers/${task.id}/complete/`, {
+      method: 'POST',
+      body: { size: String(task.total) },
+    });
+  }
   function upload(tab, file, path) {
     const task = makeTask(tab, file.name);
     task.total = file.size;
     run(task, async () => {
-      // 创建响应即使在取消后到达也记下编号并在 finally 回收。
-      const created = await request(`${task.url}transfers/`, {
-        method: 'POST',
-        body: {
-          direction: 'upload',
-          path: join(path, file.name),
-          conflict: 'fail',
-          size: String(file.size),
-        },
-      });
-      task.id = created.transfer_id;
+      await createTransfer(task, { direction: 'upload', path: join(path, file.name), size: String(file.size) });
       check(task);
       await request(`${task.url}transfers/${task.id}/content/`, {
         method: 'PATCH',
@@ -240,10 +221,7 @@ export function filePanel(current, error) {
       check(task);
       task.offset = file.size;
       update(task);
-      await request(`${task.url}transfers/${task.id}/complete/`, {
-        method: 'POST',
-        body: { size: String(file.size) },
-      });
+      await completeTransfer(task);
       task.committed = true;
       if (current() === tab && path === tab.path) await list();
     });
@@ -252,11 +230,12 @@ export function filePanel(current, error) {
     if (!tab.session) return;
     let sink = null;
     try {
-      if (Number(entry.size) > 128 * 1024 * 1024 && window.showSaveFilePicker) {
+      if (Number(entry.size) > 128 * 1024 * 1024) {
+        if (!window.showSaveFilePicker) {
+          throw new Error('此浏览器不支持流式保存；128 MiB 以上文件请使用支持文件保存 API 的浏览器');
+        }
         const handle = await window.showSaveFilePicker({ suggestedName: entry.name });
         sink = await handle.createWritable();
-      } else if (Number(entry.size) > 128 * 1024 * 1024) {
-        throw new Error('此浏览器不支持流式保存；128 MiB 以上文件请使用支持文件保存 API 的浏览器');
       }
     } catch (e) {
       if (e.name !== 'AbortError') error(e.message);
@@ -267,16 +246,7 @@ export function filePanel(current, error) {
     const chunks = [];
     run(task, async () => {
       try {
-        const created = await request(`${task.url}transfers/`, {
-          method: 'POST',
-          body: {
-            direction: 'download',
-            path: entry.path,
-            conflict: 'fail',
-            source_version: entry.version,
-          },
-        });
-        task.id = created.transfer_id;
+        await createTransfer(task, { direction: 'download', path: entry.path, source_version: entry.version });
         check(task);
         const response = await fetch(`${task.url}transfers/${task.id}/content/`, { signal: task.controller.signal });
         if (!response.ok) {
@@ -302,19 +272,9 @@ export function filePanel(current, error) {
           reader.releaseLock();
         }
         check(task);
-        await request(`${task.url}transfers/${task.id}/complete/`, {
-          method: 'POST',
-          body: { size: String(task.total) },
-        });
+        await completeTransfer(task);
         if (sink) await sink.close();
-        else {
-          const url = URL.createObjectURL(new Blob(chunks));
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = entry.name;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }
+        else saveBlob(new Blob(chunks), entry.name);
       } catch (e) {
         if (sink) await sink.abort();
         throw e;
@@ -337,7 +297,7 @@ export function filePanel(current, error) {
     const name = await dialog('新建文件夹', '创建在当前远程目录', '');
     if (name === null) return;
     try {
-      await request(`${sessionURL(tab)}entries/`, {
+      await request(`${sessionURL(tab.session)}entries/`, {
         method: 'POST',
         body: { path: join(tab.path, name) },
       });
@@ -392,10 +352,7 @@ export function filePanel(current, error) {
     },
     cancelTab(tab) {
       for (const task of tasks)
-        if (task.tab === tab && !task.finished) {
-          task.cancelled = true;
-          task.controller.abort();
-        }
+        if (task.tab === tab && !task.finished) task.controller.abort();
     },
   };
 }

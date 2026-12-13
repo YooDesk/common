@@ -128,6 +128,12 @@ test('bulk bootstrap does not block transport switching or state and joins when 
     const dropped=link.http.request('/unused',{raccessLane:'bulk',signal:canceled.signal});
     canceled.abort(new Error('request canceled'));
     await assert.rejects(dropped,/request canceled/);
+    for (const reason of [null, false]) {
+      const controller = new AbortController();
+      const pending = link.http.request('/unused', {raccessLane:'bulk', signal:controller.signal});
+      controller.abort(reason);
+      await assert.rejects(pending, error => error === reason);
+    }
     const file=link.http.request('/file',{raccessLane:'bulk'});
     resolveBulk();
     assert.equal(await file,'bulk');

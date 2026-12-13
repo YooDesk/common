@@ -8,7 +8,8 @@ export const $ = (id) => document.getElementById(id);
 export const product = document.documentElement.dataset.productId;
 export const capability = document.documentElement.dataset.capability;
 export const base = `/${product}/webclient/${capability}/api/v2/`;
-const connectorAccess = new URLSearchParams(window[`${product}-viewer`]?.query ?? location.search).get('gateway') === '1';
+export const viewerQuery = new URLSearchParams(window[`${product}-viewer`]?.query ?? location.search);
+export const connectorAccess = viewerQuery.get('gateway') === '1';
 // 必须先安装传输，再执行访问密码/邀请认证；LAN 完全不加载网关资源。
 const transportReady = connectorAccess
   ? attachTransport()
@@ -42,74 +43,57 @@ const accessBase = connectorAccess
   ? `/${product}/webclient/${capability}/connector-access/v2/`
   : `/${product}/webclient/access/v2/`;
 let csrf = '';
-let authenticated = false;
 let accessInstance = '',
   accessEpoch = 0;
+function accessDeadline(signal) {
+  const timeout = AbortSignal.timeout(15000);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
 export async function request(url, options = {}) {
-  if (
-    authenticated &&
-    options.method &&
-    options.method !== 'GET' &&
-    url !== `${accessBase}login/`
-  ) {
-    const expectedInstance = accessInstance,
-      epoch = accessEpoch;
-    options = {
-      ...options,
-      headers: {
-        ...options.headers,
-        'X-Request-ID': options.headers?.['X-Request-ID'] || crypto.randomUUID(),
-        'X-Access-Instance': expectedInstance,
-      },
-    };
-    const write = async () => {
-      const refresh = async () => {
-        // 前置读取也必须响应取消，且不能无限挂起。
-        const signal = options.signal
-          ? AbortSignal.any([options.signal, AbortSignal.timeout(15000)])
-          : AbortSignal.timeout(15000);
-        const info = await sendRequest(`${accessBase}session/`, { signal });
-        if (
-          !authenticated ||
-          epoch !== accessEpoch ||
-          !expectedInstance ||
-          info.accessInstance !== expectedInstance
-        ) {
-          throw new DOMException('访问会话已变更，旧操作已取消', 'AbortError');
-        }
-        csrf = info.csrf_token;
-      };
-      await refresh();
-      let result;
+  if (!accessInstance || !options.method || options.method === 'GET' || url === `${accessBase}login/`) {
+    return sendRequest(url, options);
+  }
+  const expectedInstance = accessInstance, epoch = accessEpoch;
+  const renewing = url === `${accessBase}session/renew/`;
+  options = {
+    ...options,
+    headers: {
+      ...options.headers,
+      'X-Request-ID': options.headers?.['X-Request-ID'] || crypto.randomUUID(),
+      'X-Access-Instance': expectedInstance,
+    },
+  };
+  async function write() {
+    for (let attempt = 0; ; attempt++) {
+      // 前置读取也必须响应取消，且不能无限挂起。
+      const info = await sendRequest(`${accessBase}session/`, { signal: accessDeadline(options.signal) });
+      if (epoch !== accessEpoch || accessInstance !== expectedInstance || info.accessInstance !== expectedInstance)
+        throw new DOMException('访问会话已变更，旧操作已取消', 'AbortError');
+      csrf = info.csrf_token;
       try {
-        result = await sendRequest(url, options);
+        const result = await sendRequest(url, options);
+        if (renewing && epoch === accessEpoch) csrf = result.csrf_token;
+        return result;
       } catch (error) {
         // 仅明确在鉴权阶段拒绝、尚未执行的请求允许重发一次；未知结果绝不重放。
-        if (!error.csrfRejected || options.signal?.aborted) throw error;
-        await refresh();
-        result = await sendRequest(url, options);
+        if (attempt || !error.csrfRejected || options.signal?.aborted) throw error;
       }
-      if (url === `${accessBase}session/renew/`) csrf = result.csrf_token;
-      return result;
-    };
-    if (url !== `${accessBase}session/renew/`) return write();
-    // 只协调续期；远端慢I/O不会阻塞其他标签的写入和关闭。
-    options.signal = options.signal
-      ? AbortSignal.any([options.signal, AbortSignal.timeout(15000)])
-      : AbortSignal.timeout(15000);
-    if (self.origin === 'null') {
-      const result = isolatedRenewal.then(() => {
-        options.signal.throwIfAborted();
-        return write();
-      });
-      isolatedRenewal = result.catch(() => {});
-      return result;
     }
-    return navigator.locks
-      ? navigator.locks.request(`${product}-access-renew`, { signal: options.signal }, write)
-      : write();
   }
-  return sendRequest(url, options);
+  if (!renewing) return write();
+  // 只协调续期；远端慢I/O不会阻塞其他标签的写入和关闭。
+  options.signal = accessDeadline(options.signal);
+  if (self.origin === 'null') {
+    const result = isolatedRenewal.then(() => {
+      options.signal.throwIfAborted();
+      return write();
+    });
+    isolatedRenewal = result.catch(() => {});
+    return result;
+  }
+  return navigator.locks
+    ? navigator.locks.request(`${product}-access-renew`, { signal: options.signal }, write)
+    : write();
 }
 async function sendRequest(url, options = {}) {
   // 取消单个等待请求不关闭其他标签共用的连接，但必须立即结束该请求。
@@ -158,20 +142,40 @@ async function sendRequest(url, options = {}) {
   }
   return value.data;
 }
+export function sessionURL(session) {
+  return `${base}sessions/${session.business_session_id}/`;
+}
+export function answerChallenge(session, id, kind, answer) {
+  return request(`${sessionURL(session)}challenges/${id}/responses/`, {
+    method: 'POST', body: { kind, answer },
+  });
+}
+export function createSession(targetId) {
+  return request(`${base}sessions/`, {
+    method: 'POST',
+    body: { protocol_version: 2, target_id: targetId, options: {}, client_features: [] },
+  });
+}
+export function deleteSession(session) {
+  return request(sessionURL(session), { method: 'DELETE' });
+}
 export async function socketURL(session, channel = 'stream') {
-  const ticket = await request(`${base}sessions/${session.business_session_id}/stream-tickets/`, {
+  const ticket = await request(`${sessionURL(session)}stream-tickets/`, {
     method: 'POST',
     body: { channel },
   });
-  const url = new URL(channel === 'events' ? session.event_url : session.stream_url, (window[`${product}-viewer`]?.href ?? location.href));
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   return {
-    url: url.href,
+    url: streamAddress(channel === 'events' ? session.event_url : session.stream_url),
     protocols: [
       { vnc: 'binary', rdp: 'rdcleanpath.v1', ssh: 'terminal.v1' }[capability],
       `raccess.ticket.${ticket.ticket}`,
     ],
   };
+}
+export function streamAddress(path) {
+  const url = new URL(path, window[`${product}-viewer`]?.href ?? location.href);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.href;
 }
 export function status(text, state = '') {
   $('status').textContent = text;
@@ -182,42 +186,39 @@ export function message(text) {
   $('message').textContent = text;
 }
 export async function initAccess(connected, disconnected) {
-  let established = false;
   let renewalTimer,
     generation = 0;
   function stopRenewal() {
     generation++;
     clearTimeout(renewalTimer);
   }
-  function scheduleRenewal(info) {
+  function clearAccess() {
+    stopRenewal();
+    accessEpoch++;
+    accessInstance = '';
+    csrf = '';
+  }
+  function scheduleRenewal(info, current = generation) {
+    if (!accessInstance || generation !== current) return;
     clearTimeout(renewalTimer);
-    const current = generation;
     // 页面打开期间允许持续观看/传输；绝对期限仍由服务端强制执行。
     const remaining = Date.parse(info.expires_at) - Date.now();
     const delay = Math.max(1000, Math.min(300000, remaining / 2));
     renewalTimer = setTimeout(async () => {
-      if (!established || generation !== current) return;
+      if (generation !== current) return;
       try {
-        const renewed = await request(`${accessBase}session/renew/`, { method: 'POST' });
-        if (established && generation === current) scheduleRenewal(renewed);
+        scheduleRenewal(await request(`${accessBase}session/renew/`, { method: 'POST' }), current);
       } catch (error) {
-        if (!established || generation !== current) return;
+        if (generation !== current) return;
         message(`访问续期失败：${error.message}`);
         // 网络恢复后重试续期，不重放任何业务写操作。
-        renewalTimer = setTimeout(() => {
-          if (established && generation === current) scheduleRenewal(info);
-        }, 10000);
+        renewalTimer = setTimeout(() => scheduleRenewal(info, current), 10000);
       }
     }, delay);
   }
   document.addEventListener('access-expired', () => {
-    if (!established) return;
-    established = false;
-    authenticated = false;
-    accessInstance = '';
-    accessEpoch++;
-    stopRenewal();
-    csrf = '';
+    if (!accessInstance) return;
+    clearAccess();
     void disconnected().catch(() => {});
     document.body.classList.add('login-required');
     $('login').hidden = false;
@@ -231,11 +232,19 @@ export async function initAccess(connected, disconnected) {
     csrf = info.csrf_token;
     document.body.classList.remove('login-required');
     $('login').hidden = true;
-    established = true;
-    authenticated = true;
     stopRenewal();
     scheduleRenewal(info);
     await connected();
+  }
+  async function login(credential) {
+    if (!connectorAccess) {
+      const pre = await request(`${accessBase}bootstrap/`);
+      csrf = pre.preauth_csrf;
+    }
+    await request(`${accessBase}login/`, {
+      method: 'POST',
+      body: { access_mode: 'cookie', credential: credential ?? $('credential').value },
+    });
   }
   $('login-form').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -244,14 +253,7 @@ export async function initAccess(connected, disconnected) {
     button.disabled = true;
     $('login-error').textContent = '';
     try {
-      if (!connectorAccess) {
-        const pre = await request(`${accessBase}bootstrap/`);
-        csrf = pre.preauth_csrf;
-      }
-      await request(`${accessBase}login/`, {
-        method: 'POST',
-        body: { access_mode: 'cookie', credential: $('credential').value },
-      });
+      await login();
       $('credential').value = '';
       await establish();
     } catch (error) {
@@ -263,24 +265,23 @@ export async function initAccess(connected, disconnected) {
   $('login-form').dataset.ready = '1';
   $('logout').onclick = async () => {
     stopRenewal();
+    const current = generation;
     try {
       await disconnected();
       await request(`${accessBase}logout/`, { method: 'POST' });
-      authenticated = false;
-      accessInstance = '';
-      accessEpoch++;
-      if (window[`${product}-viewer`]) window[`${product}-viewer`].reload();
-      else location.reload();
+      clearAccess();
+      (window[`${product}-viewer`] ?? location).reload();
     } catch (error) {
       message(error.message);
-      if (established) scheduleRenewal({ expires_at: new Date(Date.now() + 20000).toISOString() });
+      scheduleRenewal({ expires_at: new Date(Date.now() + 20000).toISOString() }, current);
     }
   };
   window.addEventListener('pagehide', stopRenewal);
   window.addEventListener('pageshow', async (event) => {
-    if (!event.persisted || !established) return;
+    if (!event.persisted || !accessInstance) return;
+    const current = generation;
     try {
-      scheduleRenewal(await request(`${accessBase}session/`));
+      scheduleRenewal(await request(`${accessBase}session/`), current);
     } catch (error) {
       message(error.message);
     }
@@ -289,17 +290,18 @@ export async function initAccess(connected, disconnected) {
     if (invitationCredential) {
       const credential = invitationCredential;
       invitationCredential = '';
-      if (!connectorAccess) {
-        const pre = await request(`${accessBase}bootstrap/`);
-        csrf = pre.preauth_csrf;
-      }
-      await request(`${accessBase}login/`, { method: 'POST', body: { access_mode: 'cookie', credential } });
+      await login(credential);
     }
     await establish();
   } catch (error) {
     $('login').hidden = false;
     $('login-error').textContent = error.message.includes('required') ? '' : error.message;
   }
+}
+
+export async function toggleFullscreen() {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else await document.documentElement.requestFullscreen();
 }
 
 // 与 desk 一致：固定只影响自动隐藏，始终允许拖动。
@@ -342,13 +344,6 @@ export function toolbar() {
     drag = null;
     reveal();
   };
-  $('fullscreen').onclick = async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen();
-    } catch (error) {
-      message(error.message);
-    }
-  };
+  $('fullscreen').onclick = () => toggleFullscreen().catch(error => message(error.message));
   reveal();
 }

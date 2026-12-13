@@ -1,3 +1,16 @@
+export function waitOrAbort(delay, signal) {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, delay);
+    signal.addEventListener('abort', finish, { once: true });
+  });
+}
+
 export function jitterDelay(delay) {
   return Math.max(1, Math.floor(delay * (0.8 + Math.random() * 0.2)));
 }

@@ -242,6 +242,22 @@ test('explicit handoff pauses without closing the original control or extending 
   assert.equal(calls, 0);
 });
 
+test('cancellation takes priority over a simultaneous lease handoff', async () => {
+  const control = owner();
+  const handoff = new AbortController();
+  const cancel = new AbortController();
+  const reason = new Error('viewer closed');
+  const task = maintainSessionLease({
+    ...options, control, signal: cancel.signal, handoffSignal: handoff.signal,
+    fetchImpl: async () => assert.fail('unexpected renewal'),
+  });
+  handoff.abort();
+  cancel.abort(reason);
+  await assert.rejects(task, error => error === reason);
+  assert.equal(control.closed, 1);
+  assert.equal(control.listeners, 0);
+});
+
 test('handoff waits for confirmed in-flight authority and never masks a refused renewal', async () => {
   for (const accepted of [true, false]) {
     const control = owner();

@@ -4,6 +4,29 @@ use std::path::{Path, PathBuf};
 
 const MAX_INVITATIONS: usize = 64;
 
+#[cfg(backend_role = "host")]
+use crate::plugins::valid_id as valid_protocol;
+
+#[cfg(not(backend_role = "host"))]
+fn valid_protocol(protocol: &str) -> bool {
+    matches!(protocol, "desk" | "ssh" | "rdp" | "vnc")
+}
+
+#[cfg(test)]
+#[test]
+fn persisted_invitation_binding_keeps_its_original_domain() {
+    let domain = if env!("CARGO_PKG_NAME") == "webservice" {
+        ":invitations:v1\0"
+    } else {
+        "/invitations/v1\0"
+    };
+    let mut hash = Sha256::new();
+    hash.update(env!("PRODUCT_ID"));
+    hash.update(domain);
+    hash.update([3; 32]);
+    assert_eq!(binding(&[3; 32]), <[u8; 32]>::from(hash.finalize()));
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Record {
@@ -39,7 +62,12 @@ pub struct Invitation {
 /// 摘要绑定当前长期密钥，改密后旧持久记录不能重新生效。
 fn binding(key: &[u8; 32]) -> [u8; 32] {
     let mut hash = Sha256::new();
-    hash.update(concat!(env!("PRODUCT_ID"), "/invitations/v1\0").as_bytes());
+    hash.update(env!("PRODUCT_ID"));
+    hash.update(if cfg!(backend_role = "host") {
+        ":invitations:v1\0"
+    } else {
+        "/invitations/v1\0"
+    });
     hash.update(key);
     hash.finalize().into()
 }
@@ -49,34 +77,15 @@ fn persist(path: Option<&Path>, key: &[u8; 32], entries: &[Record]) -> Result<()
     let Some(path) = path else {
         return Ok(());
     };
-    let result = (|| -> std::io::Result<()> {
-        use std::io::Write;
-        let bytes = serde_json::to_vec(&Registry {
-            version: 1,
-            binding: binding(key),
-            entries: entries.to_vec(),
-        })?;
-        let temporary = path.with_extension(format!("{}.tmp", random_token(16)));
-        let result = (|| -> std::io::Result<()> {
-            let mut options = std::fs::OpenOptions::new();
-            options.write(true).create_new(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                options.mode(0o600);
-            }
-            let mut file = options.open(&temporary)?;
-            file.write_all(&bytes)?;
-            file.sync_all()?;
-            drop(file);
-            std::fs::rename(&temporary, path)
-        })();
-        if result.is_err() {
-            let _ = std::fs::remove_file(temporary);
-        }
-        result
-    })();
-    result.map_err(|_| ApiError::new(500, codes::INTERNAL, "invitation persistence failed"))
+    let registry = Registry {
+        version: 1,
+        binding: binding(key),
+        entries: entries.to_vec(),
+    };
+    serde_json::to_vec(&registry)
+        .map_err(std::io::Error::from)
+        .and_then(|bytes| crate::config::replace_private_file(path, &bytes))
+        .map_err(|_| ApiError::new(500, codes::INTERNAL, "invitation persistence failed"))
 }
 
 impl AccessAuthority {
@@ -96,21 +105,13 @@ impl AccessAuthority {
             }
         };
         if let Some(bytes) = bytes {
+            let invalid = || ApiError::new(500, codes::INTERNAL, "invalid invitation store");
             if bytes.len() > 65536 {
-                return Err(ApiError::new(
-                    500,
-                    codes::INTERNAL,
-                    "invalid invitation store",
-                ));
+                return Err(invalid());
             }
-            let registry: Registry = serde_json::from_slice(&bytes)
-                .map_err(|_| ApiError::new(500, codes::INTERNAL, "invalid invitation store"))?;
+            let registry: Registry = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
             if registry.version != 1 || registry.entries.len() > MAX_INVITATIONS {
-                return Err(ApiError::new(
-                    500,
-                    codes::INTERNAL,
-                    "invalid invitation store",
-                ));
+                return Err(invalid());
             }
             if bool::from(registry.binding.ct_eq(&binding(&key))) {
                 let now = self.clock.now();
@@ -140,15 +141,9 @@ impl AccessAuthority {
                 .collect::<std::collections::HashSet<_>>()
                 .len()
                 != protocols.len()
-            || protocols
-                .iter()
-                .any(|p| !["desk", "ssh", "rdp", "vnc"].contains(&p.as_str()))
+            || protocols.iter().any(|protocol| !valid_protocol(protocol))
         {
-            return Err(ApiError::new(
-                400,
-                codes::INVALID_REQUEST,
-                "invalid invitation options",
-            ));
+            return Err(ApiError::invalid_request("invalid invitation options"));
         }
         let now = self.clock.now();
         let expires = now + Duration::from_secs(seconds);
@@ -216,6 +211,7 @@ impl AccessAuthority {
 
     /// 协议路径在 HTTP/WS 升级前检查邀请范围；普通密码会话保持原权限。
     pub(crate) fn invitation_allows(&self, context: &AccessContext, protocol: &str) -> bool {
+        #[cfg(not(backend_role = "host"))]
         if let Some(remote) = &self.remote {
             return remote.call(serde_json::json!({"op":"invitation.permitted", "context":context,"capability":protocol})).unwrap_or(false);
         }
@@ -237,6 +233,10 @@ impl AccessAuthority {
         context: &AccessContext,
         credential: &str,
     ) -> Result<(), ApiError> {
+        #[cfg(backend_role = "host")]
+        if credential.starts_with("r1.") {
+            return self.resume_connector(context, credential);
+        }
         let key = self.key_digest.lock().unwrap();
         let mut state = self.lock_state();
         let grant = if bool::from(digest(credential).ct_eq(&*key)) {

@@ -1,6 +1,6 @@
 import {decodeMediaFragment, validateMediaDescription, MEDIA_FRAME} from './media-wire.js';
 
-const MAX_MESSAGES = 64;
+export const MAX_MESSAGES = 64;
 const MAX_RANGES = 256;
 
 export class MediaMemory {
@@ -21,12 +21,12 @@ export class MediaMemory {
 
 // 一条已绑定媒体 WS 对应一对 SCTP 通道。flow 只用于验证绑定，不能据它
 // 路由到其他资源；会话多路复用与访问权威仍由原 yamux/HTTP 路径负责。
-export class MediaReceiver {
+export class FrameAssembler {
   constructor({flow, onMessage, onGap, memory = new MediaMemory(), now = () => performance.now(), waitMs = () => 300}) {
     if (!Number.isInteger(flow) || flow < 1 || flow > 0xffffffff || typeof onMessage !== 'function' || typeof onGap !== 'function')
       throw new TypeError('media receiver binding');
     Object.assign(this, {flow, onMessage, onGap, memory, now, waitMs});
-    this.epoch = 0;
+    this.epoch = 0; this.minimumEpoch = 0;
     this.next = null;
     this.reset = null;
     this.frames = new Map();
@@ -65,13 +65,13 @@ export class MediaReceiver {
   }
 
   push(bytes, critical) {
-    try { this.accept(decodeMediaFragment(bytes), critical); }
+    try { this.accept(this.decodeFragment(bytes), critical); }
     catch (error) { this.close(); throw error; }
   }
 
   announce(description) {
     try {
-      validateMediaDescription(description);
+      this.validateDescription(description);
       this.accept(description, Boolean(description.flags & 1), true);
     } catch (error) { this.close(); throw error; }
   }
@@ -79,10 +79,11 @@ export class MediaReceiver {
   accept(packet, critical, metadataOnly = false) {
     if (this.closed) return;
     if (packet.flow !== this.flow || Boolean(packet.flags & 1) !== critical) throw new TypeError('media channel scope');
-    if (packet.epoch < this.epoch) return;
+    if (packet.epoch < this.epoch || packet.epoch < this.minimumEpoch) return;
     const time = this.now();
     if (packet.epoch > this.epoch) {
       this.clear(); this.epoch = packet.epoch; this.epochSince = time;
+      this.resetDependencies?.();
       this.next = null; this.reset = null; this.paused = false; this.notified = false;
       this.pendingGap = false; this.missingSince = null;
     }
@@ -100,10 +101,10 @@ export class MediaReceiver {
     let frame = this.frames.get(packet.message);
     if (!frame) {
       if (this.frames.size >= MAX_MESSAGES) { this.overflow(); return; }
-      frame = {total: packet.total, flags: packet.flags, bytes: null, charged: 0, ranges: [], covered: 0, last: time, complete: false};
+      frame = {total: packet.total, flags: packet.flags, required: this.dependency(packet), bytes: null, charged: 0, ranges: [], covered: 0, last: time, complete: false};
       this.frames.set(packet.message, frame);
     }
-    if (frame.total !== packet.total || frame.flags !== packet.flags) throw new TypeError('media fragment mismatch');
+    if (frame.total !== packet.total || frame.flags !== packet.flags || frame.required !== this.dependency(packet)) throw new TypeError('media fragment mismatch');
     if (metadataOnly) { this.drain(time); return; }
     if (!frame.bytes) {
       if (!this.memory.reserve(frame.total)) { this.overflow(); return; }
@@ -136,17 +137,28 @@ export class MediaReceiver {
     frame.covered += progress;
     if (progress) frame.last = time; // 重复片不延长停顿期限。
     frame.complete = frame.covered === frame.total;
+    if (progress && (frame.flags & 1)) this.reportProgress?.(packet.epoch);
+    if (this.closed) return;
     this.drain(time);
+  }
+
+  nextFrame() {
+    const frame = this.frames.get(this.next);
+    return frame?.complete ? frame : null;
   }
 
   drain(time) {
     if (this.next === null || this.paused) return;
-    while (this.frames.get(this.next)?.complete) {
-      const id = this.next, frame = this.frames.get(id);
+    while (!this.closed && !this.paused) {
+      const frame = this.nextFrame();
+      if (!frame) break;
+      const id = this.next;
       this.frames.delete(id); this.memory.release(frame.charged);
       this.next++;
       this.missingSince = null;
-      this.onMessage({epoch: this.epoch, message: id, flags: frame.flags, bytes: frame.bytes});
+      const message = {epoch: this.epoch, message: id, flags: frame.flags, bytes: frame.bytes};
+      if (frame.required !== undefined) message.required = frame.required;
+      this.onMessage(message);
       if (this.closed) return;
       if (this.pendingGap) { this.gap('budget-after-reset'); return; }
     }
@@ -158,12 +170,23 @@ export class MediaReceiver {
     const time = this.now(), wait = Math.min(800, Math.max(60, this.waitMs()));
     if (this.next === null) {
       // Epoch starts are reliable; leave room for SCTP timeout recovery.
-      if (this.frames.size && time - this.epochSince >= Math.max(wait, 800)) this.gap('missing-reset');
+      if (this.frames.size && time - this.epochSince >= Math.max(wait, this.recoveryMs)) this.gap('missing-reset');
       return;
     }
     const frame = this.frames.get(this.next);
-    const deadline = frame?.flags & 1 ? Math.max(wait, 800) : wait;
-    if ((frame && time - frame.last >= deadline) || (!frame && this.missingSince !== null && time - this.missingSince >= wait)) this.gap('stalled');
+    const since = frame ? frame.last : this.missingSince;
+    if (since !== null) this.checkStall(frame, time, time - since, wait);
+  }
+}
+
+export class MediaReceiver extends FrameAssembler {
+  decodeFragment = decodeMediaFragment;
+  validateDescription = validateMediaDescription;
+  dependency() { return undefined; }
+
+  recoveryMs = 800;
+  checkStall(frame, time, elapsed, wait) {
+    if (elapsed >= (frame?.flags & 1 ? Math.max(wait, this.recoveryMs) : wait)) this.gap('stalled');
   }
 }
 

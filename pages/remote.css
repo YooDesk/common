@@ -22,6 +22,7 @@
 }
 :is(.native-hosts, .ssh-viewer) #hosts .host-card .host-connect {
   display: flex;
+  flex: 1;
   flex-direction: row;
   align-items: center;
   gap: 10px;
@@ -54,21 +55,20 @@
   flex-direction: column;
   gap: 5px;
 }
-:is(.native-hosts, .ssh-viewer) #hosts .host-name {
+:is(.native-hosts, .ssh-viewer) #hosts .host-name,
+:is(.native-hosts, .ssh-viewer) #hosts .host-address {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+:is(.native-hosts, .ssh-viewer) #hosts .host-name {
   font-size: 12px;
   line-height: 18px;
   font-weight: 600;
   color: #344055;
 }
 :is(.native-hosts, .ssh-viewer) #hosts .host-address {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: 11px;
   line-height: 16px;
   color: #7d889a;
@@ -90,6 +90,7 @@
 }
 :is(.native-hosts, .ssh-viewer) #hosts .host-actions .host-action {
   display: inline-flex;
+  text-align: left;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
@@ -431,7 +432,7 @@
   z-index: 5;
   box-sizing: border-box;
 }
-.native-hosts #hosts-sidebar h1 {
+:is(.native-hosts, .ssh-viewer) #hosts-sidebar h1 {
   font-size: 16px;
   margin: 0 0 24px;
 }
@@ -443,52 +444,25 @@
   padding: 8px;
   box-sizing: border-box;
 }
-.native-hosts #hosts {
+:is(.native-hosts, .ssh-viewer) #hosts {
   list-style: none;
   padding: 8px 0;
 }
 .native-hosts #hosts li {
-  display: flex;
   align-items: center;
   gap: 3px;
-  margin-bottom: 4px;
 }
 .native-hosts #hosts button {
-  height: auto;
-  padding: 10px;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
   color: #4b5261;
-  min-width: 0;
-  gap: 4px;
-  border-radius: 4px;
 }
 .native-hosts #hosts button[aria-current="true"] {
-  background: #e7efff;
   color: #2563eb;
 }
-.native-hosts #hosts .host-edit {
-  flex: 0;
-  font-size: 11px;
-  padding: 6px;
-}
 .native-hosts #hosts small {
-  font-size: 11px;
-  color: #737c8c;
   overflow-wrap: anywhere;
-}
-.native-hosts .connection-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
 }
 .native-hosts .connection-heading button {
   height: 30px;
-  font-size: 11px;
 }
 .native-hosts #stage {
   left: var(--hosts-width, 230px);
@@ -588,12 +562,6 @@
     z-index: 25;
     box-shadow: 4px 0 16px #0002;
   }
-}
-.native-hosts #hosts .host-delete {
-  flex: 0;
-  padding: 6px;
-  color: #b42318;
-  font-size: 16px;
 }
 .file-panel label {
   display: flex;

@@ -1,5 +1,5 @@
 import { carrierDecoder, ResumableCarrier } from './resume.js';
-import { YamuxConnection, DC_MAX_FRAME_BODY } from './yamux.js';
+import { YamuxConnection, CARRIER_LIMITS } from './yamux.js';
 import { DrainPoller } from './drain-poller.js';
 
 export function resumableMux({ onCarrierLost, onClose, client = true,
@@ -9,8 +9,7 @@ export function resumableMux({ onCarrierLost, onClose, client = true,
   const carrier = new ResumableCarrier((bytes) => mux.feed(bytes), () => mux.resumeWrites());
   const mux = new YamuxConnection(
     (frame) => carrier.write(frame, frame[1] === 0 && frame[3] === 0 ? 16384 : 0),
-    { client, maxFrameBody: DC_MAX_FRAME_BODY, autoConsume: false, maxStreams: 256, maxSendQueue: 262144,
-      acknowledgedUploads: true,
+    { client, ...CARRIER_LIMITS, acknowledgedUploads: true,
       canSendFrame: (size, tag, flags) => carrier.canWrite(size, tag === 0 && flags === 0 ? 16384 : 0) },
   );
   mux.onClose = () => {

@@ -52,6 +52,9 @@ const DEFAULT_MAX_FRAME_BODY = DEFAULT_CREDIT;
 
 /** DataChannel 场景下的帧体上限，供 client.js 使用。 */
 export const DC_MAX_FRAME_BODY = 16 * 1024 - HEADER_SIZE;
+export const CARRIER_LIMITS = Object.freeze({
+  maxFrameBody: DC_MAX_FRAME_BODY, autoConsume: false, maxStreams: 256, maxSendQueue: 262144,
+});
 
 /**
  * 字节流（WSS 等）场景下的帧体上限，供 `pipe-session.js` 的 WSS 回落路径使用。
@@ -465,10 +468,8 @@ export class YamuxConnection {
   _onFrame(h, body) {
     switch (h.tag) {
       case TAG_DATA:
-        this._onData(h, body);
-        break;
       case TAG_WINDOW_UPDATE:
-        this._onWindowUpdate(h);
+        this._onData(h, body);
         break;
       case TAG_PING:
         if (h.flags & FLAG_ACK) {
@@ -487,85 +488,40 @@ export class YamuxConnection {
     }
   }
 
-  _onData(h, body) {
-    const isSyn = (h.flags & FLAG_SYN) !== 0;
-
-    if (isSyn) {
-      if (h.streamId === 0 || h.streamId % 2 === Number(this.client) || h.flags & (FLAG_ACK | FLAG_RST)) {
+  _onData(header, body) {
+    const { flags, streamId, length, tag } = header;
+    const update = tag === TAG_WINDOW_UPDATE;
+    let stream = this.streams.get(streamId);
+    if (flags & FLAG_SYN) {
+      if (streamId === 0 || streamId % 2 === Number(this.client) || flags & (FLAG_ACK | FLAG_RST) ||
+          (update && length > 0xffffffff - DEFAULT_CREDIT)) {
         this._close();
         return;
       }
-      // 对端新开的流
-      if (this.streams.size >= this.maxStreams || this.streams.has(h.streamId)) {
-        console.error('[yamux] too many streams');
-        this._sendFrame(TAG_DATA, FLAG_RST, h.streamId, new Uint8Array(0));
+      if (this.streams.size >= this.maxStreams || stream) {
+        if (update) this._close();
+        else {
+          console.error('[yamux] too many streams');
+          this._sendFrame(TAG_DATA, FLAG_RST, streamId, new Uint8Array(0));
+        }
         return;
       }
-      const s = new YamuxStream(this, h.streamId, DEFAULT_CREDIT);
-      this.streams.set(h.streamId, s);
-      // 回 ACK
-      this._sendFrame(TAG_WINDOW_UPDATE, FLAG_ACK, h.streamId, new Uint8Array(0), 0);
-      this.onStream?.(s);
-      if (body.length > 0) s._onFrame(0, body);
-      if (h.flags & FLAG_FIN) s._onFrame(FLAG_FIN, new Uint8Array(0));
+      stream = new YamuxStream(this, streamId, DEFAULT_CREDIT + (update ? length : 0));
+      this.streams.set(streamId, stream);
+      this._sendFrame(TAG_WINDOW_UPDATE, FLAG_ACK, streamId, new Uint8Array(0), 0);
+      this.onStream?.(stream);
+      if (update) return;
+    } else if (!stream) return;
+    if (flags & FLAG_RST) {
+      stream._terminate();
+      this.streams.delete(streamId);
       return;
     }
-
-    if (h.flags & FLAG_ACK) {
-      // 对我们开流请求的确认，无需处理
-    }
-
-    const s = this.streams.get(h.streamId);
-    if (s) {
-      if (h.flags & FLAG_RST) {
-        s._terminate();
-        this.streams.delete(s.id);
-        return;
-      }
-      // 数据和 FIN 可能在同一帧里，两者都要处理。
-      //
-      // 这里曾经写成 `body.length === 0 && FIN`，导致「最后一帧数据 + FIN」
-      // 的组合把 FIN 丢掉，接收方永远等不到 onClose，表现为传输看似正常
-      // 但接收方一直挂在那里等。
-      if (body.length > 0) s._onFrame(0, body);
-      if (h.flags & FLAG_FIN) s._onFrame(FLAG_FIN, new Uint8Array(0));
-    } else if (body.length > 0 || h.flags & FLAG_FIN) {
-      // 未知流：按协议不视为错误，忽略
-    }
-  }
-
-  _onWindowUpdate(h) {
-    const isSyn = (h.flags & FLAG_SYN) !== 0;
-    if (isSyn) {
-      if (h.streamId === 0 || h.streamId % 2 === Number(this.client) || h.flags & (FLAG_ACK | FLAG_RST) || h.length > 0xffffffff - DEFAULT_CREDIT) {
-        this._close();
-        return;
-      }
-      if (this.streams.size >= this.maxStreams || this.streams.has(h.streamId)) {
-        this._close();
-        return;
-      }
-      // 对端用 WindowUpdate 开流
-      const s = new YamuxStream(this, h.streamId, DEFAULT_CREDIT + h.length);
-      this.streams.set(h.streamId, s);
-      this._sendFrame(TAG_WINDOW_UPDATE, FLAG_ACK, h.streamId, new Uint8Array(0), 0);
-      this.onStream?.(s);
-      return;
-    }
-    const s = this.streams.get(h.streamId);
-    if (s) {
-      if (h.flags & FLAG_RST) {
-        s._terminate();
-        this.streams.delete(s.id);
-        return;
-      }
-      if (h.length > 0) s._addCredit(h.length);
-      if (h.flags & FLAG_FIN) {
-        s.remoteClosed = true;
-        s._notifyClose();
-        if (s.closed) { s._releaseCredit(); this.streams.delete(s.id); }
-      }
-    }
+    if (update) {
+      if (length > 0) stream._addCredit(length);
+    } else if (body.length > 0) stream._onFrame(0, body);
+    // 数据和 FIN 可能在同一帧里，两者都要处理。
+    if (flags & FLAG_FIN) stream._onFrame(FLAG_FIN, new Uint8Array(0));
   }
 
   /** 打开一条新流，返回 YamuxStream。 */

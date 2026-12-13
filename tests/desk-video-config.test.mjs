@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 
 const source=await readFile(new URL('../packages/desk/app.js',import.meta.url),'utf8');
-const start=source.indexOf('  function videoBits('),end=source.indexOf('  // 输出间隔',start);
+const start=source.indexOf('  function dimensionsFromSps('),end=source.indexOf('  // 输出间隔',start);
 assert(start>=0&&end>start);
 const scope=vm.createContext({});
 vm.runInContext(source.slice(start,end),scope);
@@ -16,6 +16,18 @@ function writer(){
     bytes(){return Uint8Array.from((bits+'0'.repeat((8-bits.length%8)%8)).match(/.{8}/g).map(s=>parseInt(s,2)));}
   };
 }
+test('H264 SPS accepts mixed Annex B prefixes and crops a padded frame', () => {
+  const bits = writer().ue(0).ue(0).ue(0).ue(0).ue(1).put(0, 1).ue(119).ue(67)
+    .put(1, 1).put(1, 1).put(1, 1).ue(0).ue(0).ue(0).ue(4).put(1, 1).bytes();
+  for (const prefix of [[0, 0, 1], [0, 0, 0, 1]]) {
+    const frame = Uint8Array.from([0, 0, 1, 9, 16, ...prefix, 0x67, 66, 224, 40, ...bits, 0, 0, 1, 8]);
+    const config = scope.videoConfig(frame, 'h264');
+    assert.equal(config.codec, 'avc1.42E028');
+    assert.equal(config.width, 1920);
+    assert.equal(config.height, 1080);
+  }
+  assert.equal(scope.dimensionsFromSps(Uint8Array.of(0x67, 66, 224, 40, 0, 0, 3, 0)), null);
+});
 function hevc(){
   const b=writer().put(1,8).put(1,8).put(0x60000000,32).put(0xb0,8);
   for(let i=0;i<5;i++)b.put(0,8);

@@ -85,14 +85,17 @@ export async function connectRTC({
     resolve = yes;
     reject = no;
   });
+  const stopDeadline = () => {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  };
   const cleanup = () => {
     laneAbort.abort(new Error('RTC connection closed'));
     if (carrierLane) signaling.close();
-    clearTimeout(timer);
+    stopDeadline();
     unsubscribe();
     unsubscribeClosed();
     unsubscribeLocal();
-    signal?.removeEventListener('abort', abort);
   };
   const closePeer = () => {
     cleanup();
@@ -200,69 +203,51 @@ export async function connectRTC({
     return ready;
   }
   unsubscribe = candidateUnsubscribe;
-  channel.addEventListener(
-    'open',
-    () => {
-      void (async () => {
-        if (done) return;
-        await laneReady;
-        if (done) return;
-        void snapshot('connected');
-        if (carrierLane?.role === 'media') {
-          await mediaPeer.whenAvailable({signal:laneAbort.signal});
-          if (done) return;
-          done = true;clearTimeout(timer);
-          signal?.removeEventListener('abort', abort);
-          channel.addEventListener('close', closePeer, {once:true});
-          resolve({mediaPeer, selectedPair, close:closePeer});
-          return;
-        }
-        if (acceptCarrier) {
-          channel.addEventListener('close', closePeer, { once: true });
-          await acceptCarrier(channel, selectedPair);
-          if (done) return;
-          done = true;
-          unsubscribe();
-          unsubscribeLocal();
-          clearTimeout(timer);
-          signal?.removeEventListener('abort', abort);
-          resolve({ selectedPair, mediaPeer, close: closePeer });
-          return;
-        }
-        mux = dataChannelMux(channel, () => {
-          cleanup();
-          mediaPeer?.close();
-          pc.close();
-        });
-        // 握手期间可能已经续租；绑定前交接原续租维护，使用已确认的最新 grant。
-        const leaseVersion = await bindMux(mux, getGrant ? await getGrant() : grant);
-        if (done) {
-          mux._close();
-          return;
-        }
-        done = true;
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', abort);
-        resolve({
-          mux,
-          http: new RemoteHTTP(mux, context),
-          get mediaAvailable() { return mediaPeer?.available === true; },
-          openSocket(url, protocols) {
-            return openMediaSocket(this.http, url, protocols, mediaPeer);
-          },
-          leaseVersion,
-          close() {
-            cleanup();
-            mux._close();
-            mediaPeer?.close();
-            pc.close();
-          },
-          selectedPair,
-        });
-      })().catch(fail);
-    },
-    { once: true },
-  );
+  channel.addEventListener('open', () => { void bind().catch(fail); }, { once: true });
+  async function bind() {
+    if (done) return;
+    await laneReady;
+    if (done) return;
+    void snapshot('connected');
+    const mediaOnly = carrierLane?.role === 'media';
+    if (mediaOnly || acceptCarrier) {
+      channel.addEventListener('close', () => {
+        if (done) closePeer();
+        else fail(new ConnectivityError('carrier closed during binding'));
+      }, { once: true });
+      if (mediaOnly) await mediaPeer.whenAvailable({signal:laneAbort.signal});
+      else await acceptCarrier(channel, selectedPair);
+      if (done) return;
+      done = true;
+      if (!mediaOnly) {
+        unsubscribe();
+        unsubscribeLocal();
+      }
+      stopDeadline();
+      resolve({ selectedPair, mediaPeer, close: closePeer });
+      return;
+    }
+    mux = dataChannelMux(channel, closePeer);
+    // 握手期间可能已经续租；绑定前交接原续租维护，使用已确认的最新 grant。
+    const leaseVersion = await bindMux(mux, getGrant ? await getGrant() : grant);
+    if (done) return mux._close();
+    const http = new RemoteHTTP(mux, context);
+    done = true;
+    stopDeadline();
+    resolve({
+      mux, http, leaseVersion, selectedPair,
+      get mediaAvailable() { return mediaPeer?.available === true; },
+      openSocket(url, protocols) {
+        return openMediaSocket(this.http, url, protocols, mediaPeer);
+      },
+      close() {
+        cleanup();
+        mux._close();
+        mediaPeer?.close();
+        pc.close();
+      },
+    });
+  }
   const trickle = typeof signaling.sendCandidate === 'function';
   let offerSent = false;
   let localCount = 0;

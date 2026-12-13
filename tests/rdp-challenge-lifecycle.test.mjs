@@ -4,6 +4,8 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = await readFile(new URL('../packages/viewer/rdp.js', import.meta.url), 'utf8');
+const access = await readFile(new URL('../packages/viewer/access.js', import.meta.url), 'utf8');
+const challengeAPI = access.slice(access.indexOf('export function sessionURL'), access.indexOf('export function createSession')).replaceAll('export ', '');
 const start = source.indexOf('const certificateKey');
 const end = source.indexOf("$('rdp-certificate-accept').onclick", start);
 
@@ -44,7 +46,7 @@ test('a stale RDP certificate response cannot trust or close a replacement dialo
       },
     }),
   });
-  vm.runInContext(source.slice(start, end), context);
+  vm.runInContext(challengeAPI + source.slice(start, end), context);
   const old = context.certificateAnswer('accept_once');
   await context.certificateAnswer('accept_once');
   assert.equal(submissions, 1);

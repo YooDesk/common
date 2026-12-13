@@ -1,3 +1,4 @@
+import { waitOrAbort } from './drain-poller.js';
 import { mediaProfile } from './media-profile.js';
 import { rememberViewerDevice } from './viewer-entry.js';
 import { viewerDefaults } from './viewer-defaults.js';
@@ -10,7 +11,7 @@ import { signalSubprotocols } from './protocols.js';
 import { installShim } from './shim.js';
 import { installResourceBridge, prepareResourceBridge } from './resource-bridge.js';
 import { SignalControl } from './signaling.js';
-import { connectResumableSession } from './resume-session.js';
+import { carrierConfiguration, connectResumableSession } from './resume-session.js';
 import { ConnectivityError } from './rtc.js';
 import { describeTransport } from './status.js';
 
@@ -59,15 +60,6 @@ async function refreshDeskEntry(scope, signal) {
   await response.body?.cancel().catch(() => {});
 }
 
-function waitForRetry(delay, signal) {
-  return new Promise((resolve, reject) => {
-    const abort = () => { clearTimeout(timer); reject(signal.reason); };
-    const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, delay);
-    if (signal.aborted) abort();
-    else signal.addEventListener('abort', abort, { once: true });
-  });
-}
-
 async function connectDeskEntry(productID) {
   const controller = new AbortController();
   const leaving = () => controller.abort(new DOMException('Viewer closed', 'AbortError'));
@@ -78,7 +70,8 @@ async function connectDeskEntry(productID) {
     for (let attempt = 0; ; attempt++) {
       controller.signal.throwIfAborted();
       if (scope) {
-        await waitForRetry(delays[Math.min(attempt - 1, delays.length - 1)], controller.signal);
+        await waitOrAbort(delays[Math.min(attempt - 1, delays.length - 1)], controller.signal);
+        controller.signal.throwIfAborted();
         try {
           await refreshDeskEntry(scope, controller.signal);
         } catch (error) {
@@ -331,62 +324,34 @@ export async function connectViewer(productID, recovery) {
         });
       },
     };
-    if (fastLanes) {
-      const budget={signal:selection.signal,remaining:()=>Math.max(1,Math.ceil(selectionDeadline-performance.now()))};
-      const approved=await selection.prepare('resume',budget);
-      const socket=await selection.openSignal(approved,budget);
-      const control=new SignalControl(socket,{connectionGeneration:approved.connectionGeneration,
-        sessionID:approved.context.sessionID,negotiationGeneration:approved.context.generation,carrierLanes:true});
-      try {
-        const capabilities=await control.waitForLaneFeatures({signal:budget.signal,timeoutMs:budget.remaining()});
-        if(!capabilities.includes('carrier-lanes.switch.v1'))throw new TypeError('switchable Native capability missing');
-        maintain(control,approved.session);
-        await control.requestRelay({signal:budget.signal,timeoutMs:budget.remaining()});
-        const signaling={onClose:listener=>control.onClose(listener),onCandidate:listener=>control.onCandidate(listener),
-          sendCandidate:candidate=>control.sendCandidate(candidate),exchangeOffer:(offer,options)=>control.exchangeOffer(offer,options)};
-        link=await connectFastLaneSession({...approved,capabilities,policy:created.policy,signal:abort.signal,signaling,
-          getGrant:async()=>authorized.grant,
-          onRecoveryFailed:failed,
-          onProbeError(error){probeEvents.push({at:new Date().toISOString(),event:'ice_probe_failed',error:error.name});if(probeEvents.length>20)probeEvents.shift();},
-          async prepareICE(path,{signal}) {
-            const ice=await control.requestCarrierICE(path,{signal,timeoutMs:23000});
-            if(!ice)throw new ConnectivityError('candidate ICE unavailable');
-            const turn=path==='turn';
-            if(ice.ice_transport_policy!==(turn?'relay':'all') || ice.ice_servers.some(server=>{
-              const relay=server.urls.every(url=>/^turns?:/.test(url)),direct=server.urls.every(url=>/^stuns?:/.test(url));
-              return !server.urls.length || (relay?!turn||!server.username||!server.credential:turn||!direct||server.username||server.credential);
-            }))throw new Error('unauthorized candidate ICE configuration');
-            const expiries=ice.ice_servers.filter(server=>server.username).map(server=>Date.parse(server.credential_expires_at));
-            return {turnCredentialExpiresAt:expiries.length?Math.min(...expiries):undefined,
-              configuration:{iceTransportPolicy:ice.ice_transport_policy,iceServers:ice.ice_servers.map(({urls,username,credential})=>({urls,...(username?{username,credential}:{})}))}};
-          },
-        });
-        Object.defineProperty(link,'signalControl',{value:control});
-        const stop=link.close;link.close=async()=>{stop();try{await approved.dispose();}finally{control.close();}};
-        control.onClose(()=>{void failed();});
-      }catch(error){control.close();await approved.dispose().catch(()=>{});throw error;}
-    } else if (requestedPath === 'resume') {
+    if (fastLanes || requestedPath === 'resume') {
       if (created.policy.allowWSS !== true) throw new Error('viewer WSS policy denied');
       const budget = {
         signal: selection.signal,
         remaining: () => Math.max(1, Math.ceil(selectionDeadline - performance.now())),
       };
       const approved = await selection.prepare('resume', budget);
-      let control;
-      let socket;
+      let socket, control;
       try {
         socket = await selection.openSignal(approved, budget);
         control = new SignalControl(socket, {
           connectionGeneration: approved.connectionGeneration,
           sessionID: approved.context.sessionID,
           negotiationGeneration: approved.context.generation,
+          carrierLanes: fastLanes,
         });
+        let capabilities;
+        if (fastLanes) {
+          capabilities = await control.waitForLaneFeatures({ signal: budget.signal, timeoutMs: budget.remaining() });
+          if (!capabilities.includes('carrier-lanes.switch.v1')) throw new TypeError('switchable Native capability missing');
+        }
         maintain(control, approved.session);
-        const options = { signal: budget.signal, timeoutMs: budget.remaining() };
-        await control.requestRelay(options);
-        const resumed = await connectResumableSession({
+        await control.requestRelay({ signal: budget.signal, timeoutMs: budget.remaining() });
+        const prepareICE = async (path, { signal }) => carrierConfiguration(
+          await control.requestCarrierICE(path, { signal, timeoutMs: 23000 }), path, fastLanes,
+        );
+        const options = {
           context: approved.context,
-          grant: authorized.grant,
           signal: abort.signal,
           policy: created.policy,
           onRecoveryFailed: failed,
@@ -394,50 +359,36 @@ export async function connectViewer(productID, recovery) {
             probeEvents.push({ at: new Date().toISOString(), event: 'ice_probe_failed', error: error.name });
             if (probeEvents.length > 20) probeEvents.shift();
           },
+        };
+        link = fastLanes ? await connectFastLaneSession({
+          ...approved, ...options, capabilities, prepareICE,
+          signaling: control.rtcSignaling(),
+          getGrant: async () => authorized.grant,
+        }) : await connectResumableSession({
+          ...options,
+          grant: authorized.grant,
           async prepareCarrier(path, { signal }) {
             if (path === 'websocket') return {
               url: approved.url,
               deviceBind: { ...approved.deviceBind, token: authorized.grant },
             };
-            const ice = await control.requestCarrierICE(path, { signal, timeoutMs: 23000 });
-            if (!ice) throw new ConnectivityError('candidate ICE unavailable');
-            const turn = path === 'turn';
-            if (ice.ice_transport_policy !== (turn ? 'relay' : 'all') || ice.ice_servers.some((server) => {
-              const relay = server.urls.every((url) => /^turns?:/.test(url));
-              const direct = server.urls.every((url) => /^stuns?:/.test(url));
-              return !server.urls.length || (relay ? path === 'stun' || !server.username || !server.credential
-                : turn || !direct || server.username || server.credential);
-            }))
-              throw new Error('unauthorized candidate ICE configuration');
-            const turnExpiries = ice.ice_servers.filter((server) => server.username)
-              .map((server) => Date.parse(server.credential_expires_at));
             return {
-              turnCredentialExpiresAt: Math.min(...turnExpiries),
+              ...await prepareICE(path, { signal }),
               mediaRecoveryProfile,
-              configuration: { iceTransportPolicy: ice.ice_transport_policy,
-                iceServers: ice.ice_servers.map(({ urls, username, credential }) => ({ urls, ...(username ? { username, credential } : {}) })) },
-              signaling: {
-                onClose: (listener) => control.onClose(listener),
-                onCandidate: (listener) => control.onCandidate(listener),
-                sendCandidate: (candidate) => control.sendCandidate(candidate),
-                exchangeOffer: (offer) => control.exchangeOffer(offer, { signal }),
-              },
+              signaling: control.rtcSignaling((offer) => control.exchangeOffer(offer, { signal })),
             };
           },
         });
-        link = {
-          ...resumed,
-          get path() { return resumed.path; },
-          get mediaAvailable() { return resumed.mediaAvailable; },
-          signalControl: control,
-          async close() {
-            resumed.close();
-            try { await approved.dispose(); } finally { control.close(); }
-          },
+        Object.defineProperty(link, 'signalControl', { value: control });
+        const stop = link.close;
+        link.close = async () => {
+          stop();
+          try { await approved.dispose(); } finally { control.close(); }
         };
         control.onClose(() => { void failed(); });
       } catch (error) {
-        socket?.close();
+        if (fastLanes && control) control.close();
+        else socket?.close();
         await approved.dispose().catch(() => {});
         throw error;
       }

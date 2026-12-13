@@ -10,12 +10,16 @@ test('administration translations use the configured name in every language', as
     value: { documentElement: { dataset: { productId: 'fixture-admin', productName: 'Custom <&> Client' } } },
   });
   try {
-    const { t, setLanguage } = await import('../admin/assets/saas_i18n.js');
+    const { t, setLanguage, serverMessage } = await import('../admin/assets/saas_i18n.js');
     for (const language of ['zh-CN', 'zh-TW', 'en']) {
       setLanguage(language);
       assert.ok(t('{product}远程控制').includes('Custom <&> Client'));
       assert.ok(t('登录 {product}').includes('Custom <&> Client'));
       assert.ok(!t('{product}远程控制').includes(productName));
+      assert.equal(serverMessage('Gateway request failed'), t('账号操作失败，请重试。'));
+      assert.equal(t('Password saved.'), t('密码已保存。'));
+      assert.equal(t('密碼已儲存。'), t('密码已保存。'));
+      assert.equal(t('unlisted {code}', { code: 42 }), 'unlisted 42');
     }
     delete document.documentElement.dataset.productName;
     assert.throws(() => t('{product}远程控制'), /product.json/);

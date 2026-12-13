@@ -40,6 +40,17 @@ test('v2 bound channels deliver opaque payload with receipt before later frame',
     assert.deepEqual(progress,[1,1]);
   } finally {f.peer.close();}
 });
+test('v2 keeps the original binding when onBound closes the peer synchronously', () => {
+  const {peer, ready} = fixture();
+  try {
+    const binding = peer.attach(ready, {
+      onBound: () => peer.close(), onDrop() {}, onFailure() {},
+    });
+    assert.equal(peer.flows.size, 0);
+    assert.equal(binding.decoded(1), false);
+    binding.close();
+  } finally { peer.close(); }
+});
 test('v2 rejects v1 channels and wrong normal TTL',()=>{
   for(const [protocol,ttl] of [['raccess.media-normal.v1',200],['raccess.media-normal.v2',400]]) {
     const peer=new MediaPeerV2(new EventTarget());try {

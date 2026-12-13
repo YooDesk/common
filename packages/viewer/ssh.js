@@ -2,32 +2,17 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
-import { $, base, request, socketURL, status, message, initAccess } from './access.js';
+import { $, createSession, deleteSession, base, sessionURL, answerChallenge, connectorAccess, request, socketURL, status, message, initAccess } from './access.js';
 import { filePanel } from './sftp.js';
-import { connectionManager } from './connections.js';
 import { autoReconnect } from './reconnect.js';
-import { sidebarLayout } from './sidebar.js';
-import { hostCard } from './host-card.js';
-import { viewerTransport, product, capability } from './access.js';
-import { viewerDiagnostics } from './diagnostics.js';
+import { workspaceTabs } from './workspace.js';
+import './start.js';
 
-viewerDiagnostics({ ready: viewerTransport, product, capability });
-
-const tabs = new Map();
-const hostLayout = sidebarLayout();
-let active = null,
-  targets = [],
-  nextTab = 0,
-  challenge = null;
-const profiles = connectionManager(async (items, saved) => {
-  targets = items;
-  renderHosts();
-  for (const tab of [...tabs.values()])
-    if (!items.some((item) => item.target_id === tab.target.target_id)) await remove(tab);
-  if (saved) create(saved);
-});
+const workspace = workspaceTabs(buildTerminal, activate, remove);
+const { tabs, create, select, detach } = workspace;
+let challenge = null;
 const files = filePanel(
-  () => active,
+  () => workspace.active,
   (text) => {
     $('file-error').textContent = text;
   },
@@ -35,17 +20,11 @@ const files = filePanel(
 function setStatus(tab, text, state = '') {
   tab.status = text;
   tab.state = state;
-  if (active === tab) status(text, state);
+  if (workspace.active === tab) status(text, state);
 }
-function select(tab) {
-  active = tab;
+function activate(tab) {
   for (const button of document.querySelectorAll('#hosts .host-connect'))
     button.setAttribute('aria-current', String(button.dataset.targetId === tab?.target.target_id));
-  for (const item of tabs.values()) {
-    item.node.hidden = item !== tab;
-    item.button.setAttribute('aria-selected', String(item === tab));
-  }
-  $('empty-session').hidden = !!tab;
   if (tab) {
     status(tab.status, tab.state);
     message(tab.error || '');
@@ -72,10 +51,7 @@ async function close(tab, automatic = false) {
   }
   const session = tab.session;
   tab.session = null;
-  if (session)
-    await request(`${base}sessions/${session.business_session_id}/`, { method: 'DELETE' }).catch(
-      () => {},
-    );
+  if (session) await deleteSession(session).catch(() => {});
 }
 async function remove(tab) {
   try {
@@ -84,12 +60,9 @@ async function remove(tab) {
     message(error.message);
     return;
   }
-  tabs.delete(tab.id);
   tab.terminal.dispose();
   tab.observer.disconnect();
-  tab.node.remove();
-  tab.button.remove();
-  if (active === tab) select([...tabs.values()].at(-1) || null);
+  detach(tab);
 }
 async function connect(tab) {
   const generation = tab.generation + 1;
@@ -101,30 +74,22 @@ async function connect(tab) {
     tab.cachedUsed = new Set();
     tab.error = '';
     setStatus(tab, '正在连接');
-    let session = await request(`${base}sessions/`, {
-      method: 'POST',
-      body: {
-        protocol_version: 2,
-        target_id: tab.target.target_id,
-        options: {},
-        client_features: [],
-      },
-    });
+    let session = await createSession(tab.target.target_id);
     if (generation !== tab.generation) {
-      await request(`${base}sessions/${session.business_session_id}/`, { method: 'DELETE' });
+      await deleteSession(session);
       return;
     }
     tab.session = session;
     while (generation === tab.generation) {
       const [info, challenges] = await Promise.all([
-        request(`${base}sessions/${session.business_session_id}/`),
-        request(`${base}sessions/${session.business_session_id}/challenges/`),
+        request(sessionURL(session)),
+        request(`${sessionURL(session)}challenges/`),
       ]);
       if (generation !== tab.generation) return;
       tab.sftp = challenges.sftp_available;
       if (challenges.error) {
         tab.error = challenges.error;
-        if (active === tab) message(challenges.error);
+        if (workspace.active === tab) message(challenges.error);
       }
       if (info.state === 'failed' || info.state === 'closed')
         throw new Error(challenges.error || 'SSH 连接关闭');
@@ -169,7 +134,7 @@ async function connect(tab) {
         setStatus(tab, '已连接', 'active');
         tab.fit.fit();
         resize(tab);
-        if (active === tab) {
+        if (workspace.active === tab) {
           files.select();
           tab.terminal.focus();
         }
@@ -188,7 +153,7 @@ async function connect(tab) {
       setStatus(tab, '连接中断，正在自动重连', 'connecting');
       tab.sftp = false;
       files.cancelTab(tab);
-      if (active === tab) files.select();
+      if (workspace.active === tab) files.select();
       tab.retry.retry();
     };
     socket.onerror = () => {
@@ -198,7 +163,7 @@ async function connect(tab) {
     if (generation !== tab.generation) return;
     tab.error = error.message;
     setStatus(tab, '连接失败', 'failed');
-    if (active === tab) message(error.message);
+    if (workspace.active === tab) message(error.message);
     if (error.status === 401 || error.status === 403) tab.retry.stop();
     else {
       if (/credentials rejected|authentication/i.test(error.message)) tab.credentials.clear();
@@ -217,16 +182,7 @@ function resize(tab) {
       }),
     );
 }
-function create(target) {
-  const existing = [...tabs.values()].find((tab) => tab.target.target_id === target.target_id);
-  if (existing) {
-    select(existing);
-    return;
-  }
-  if (tabs.size >= 8) {
-    message('最多同时打开 8 个标签');
-    return;
-  }
+function buildTerminal(target, id) {
   const node = document.createElement('div');
   node.className = 'terminal-pane';
   $('terminals').append(node);
@@ -279,22 +235,11 @@ function create(target) {
   terminal.loadAddon(search);
   terminal.loadAddon(new WebLinksAddon());
   terminal.open(node);
-  const button = document.createElement('div');
-  button.className = 'ssh-tab';
-  button.setAttribute('role', 'tab');
-  button.tabIndex = 0;
-  const name = document.createElement('span');
-  name.textContent = target.label;
-  const closeButton = document.createElement('button');
-  closeButton.textContent = '×';
-  closeButton.setAttribute('aria-label', `关闭 ${target.label}`);
-  button.append(name, closeButton);
-  $('tabs').append(button);
   const tab = {
-    id: ++nextTab,
+    id,
     target,
-    node,
-    button,
+    panel: node,
+    connect: () => connect(tab),
     terminal,
     fit,
     search,
@@ -317,16 +262,8 @@ function create(target) {
     waiting: () => setStatus(tab, '连接中断，正在自动重连', 'connecting'),
   });
   tab.retry.start();
-  button.onclick = () => select(tab);
-  button.onkeydown = (event) => {
-    if (event.key === 'Enter') select(tab);
-  };
-  closeButton.onclick = (event) => {
-    event.stopPropagation();
-    remove(tab);
-  };
   tab.observer = new ResizeObserver(() => {
-    if (active === tab) {
+    if (workspace.active === tab) {
       fit.fit();
       resize(tab);
     }
@@ -343,10 +280,7 @@ function create(target) {
     }
   });
   terminal.onResize(() => resize(tab));
-  tabs.set(tab.id, tab);
-  select(tab);
-  connect(tab);
-  if (innerWidth < 600) hostLayout.collapse();
+  return tab;
 }
 function showChallenge(tab, info) {
   select(tab);
@@ -388,6 +322,11 @@ const authenticationKey = (info) =>
     info.payload.username,
     info.payload.hop_index,
   ]);
+async function credentialAnswer(body) {
+  if (body.kind === 'keyboard_interactive') return { credential_ref: body.kind };
+  const { credential_ref } = await request(`${base}credentials/`, { method: 'POST', body });
+  return { credential_ref };
+}
 async function reuseAuthentication(tab, info, generation) {
   const key = authenticationKey(info);
   let answer;
@@ -399,20 +338,12 @@ async function reuseAuthentication(tab, info, generation) {
     answer = { decision: 'accept_once' };
   else if (info.kind === 'credentials' && tab.credentials.has(key) && !tab.cachedUsed.has(key)) {
     tab.cachedUsed.add(key);
-    const body = tab.credentials.get(key);
-    if (body.kind === 'keyboard_interactive') answer = { credential_ref: 'keyboard_interactive' };
-    else {
-      const c = await request(`${base}credentials/`, { method: 'POST', body });
-      answer = { credential_ref: c.credential_ref };
-    }
+    answer = await credentialAnswer(tab.credentials.get(key));
   }
   if (!answer) return false;
   if (generation !== tab.generation) return true;
   tab.challengeId = info.id;
-  await request(
-    `${base}sessions/${tab.session.business_session_id}/challenges/${info.id}/responses/`,
-    { method: 'POST', body: { kind: info.kind, answer } },
-  );
+  await answerChallenge(tab.session, info.id, info.kind, answer);
   return true;
 }
 function clearSecrets() {
@@ -452,20 +383,13 @@ $('challenge-form').onsubmit = async (event) => {
     if (info.kind === 'host_key') answer = { decision: 'accept_once' };
     else if (info.kind === 'credentials') {
       const kind = $('auth-method').value;
-      if (kind === 'keyboard_interactive') {
-        answer = { credential_ref: 'keyboard_interactive' };
-        cached = { kind };
-      } else {
-        const body = {
-          kind,
-          secret: kind === 'password' ? $('ssh-password').value : $('private-key').value,
-          persist: false,
-        };
-        if (kind === 'private_key') body.passphrase = $('key-passphrase').value;
-        const c = await request(`${base}credentials/`, { method: 'POST', body });
-        cached = body;
-        answer = { credential_ref: c.credential_ref };
+      cached = { kind };
+      if (kind !== 'keyboard_interactive') {
+        cached.secret = kind === 'password' ? $('ssh-password').value : $('private-key').value;
+        cached.persist = false;
+        if (kind === 'private_key') cached.passphrase = $('key-passphrase').value;
       }
+      answer = await credentialAnswer(cached);
     } else
       answer = {
         answers: [...$('interactive-fields').querySelectorAll('input')].map((i) => ({
@@ -474,10 +398,7 @@ $('challenge-form').onsubmit = async (event) => {
         })),
       };
     if (challenge !== current || generation !== tab.generation) return;
-    await request(
-      `${base}sessions/${tab.session.business_session_id}/challenges/${info.id}/responses/`,
-      { method: 'POST', body: { kind: info.kind, answer } },
-    );
+    await answerChallenge(tab.session, info.id, info.kind, answer);
     if (challenge !== current || generation !== tab.generation) return;
     if (cached) tab.credentials.set(authenticationKey(info), cached);
     if (info.kind === 'host_key')
@@ -503,11 +424,6 @@ const cancelChallenge = () => {
 };
 $('challenge-cancel').onclick = cancelChallenge;
 $('ssh-challenge').addEventListener('cancel', cancelChallenge);
-$('new-tab').onclick = () => {
-  profiles.open();
-};
-$('connection-new').onclick = () => profiles.open();
-$('connection-new-tab').onclick = () => profiles.open();
 $('files-toggle').onclick = () => {
   $('sftp-dock').hidden = !$('sftp-dock').hidden;
   files.select();
@@ -519,53 +435,32 @@ $('fullscreen').onclick = async () => {
   if (document.fullscreenElement) await document.exitFullscreen();
   else await document.documentElement.requestFullscreen();
 };
-$('search-next').onclick = () => active?.search.findNext($('terminal-search').value);
-$('search-prev').onclick = () => active?.search.findPrevious($('terminal-search').value);
+$('search-next').onclick = () => workspace.active?.search.findNext($('terminal-search').value);
+$('search-prev').onclick = () => workspace.active?.search.findPrevious($('terminal-search').value);
 $('terminal-search').onkeydown = (event) => {
-  if (event.key === 'Enter') active?.search.findNext(event.target.value);
+  if (event.key === 'Enter') workspace.active?.search.findNext(event.target.value);
 };
 $('copy-terminal').onclick = async () => {
-  if (active) {
+  if (workspace.active) {
     try {
-      await navigator.clipboard.writeText(active.terminal.getSelection());
+      await navigator.clipboard.writeText(workspace.active.terminal.getSelection());
     } catch (error) {
       message(error.message);
     }
   }
 };
 $('paste-terminal').onclick = async () => {
-  const tab = active;
+  const tab = workspace.active;
   if (!tab || tab.state !== 'active') return;
   try {
     const value = await navigator.clipboard.readText();
-    if (tab !== active) return;
+    if (tab !== workspace.active) return;
     if (value.includes('\n') && !confirm('粘贴包含多行，可能立即执行命令。确认粘贴？')) return;
     tab.terminal.paste(value);
   } catch (error) {
     message(error.message);
   }
 };
-function renderHosts() {
-  $('hosts').replaceChildren(
-    ...targets
-      .filter((t) =>
-        `${t.label} ${t.host}`.toLowerCase().includes($('host-filter').value.toLowerCase()),
-      )
-      .map((target) => {
-        return hostCard(target, {
-          protocol: 'ssh',
-          detail: `${target.username}@${target.host}:${target.port}${target.jump_chain.length ? ` · ${target.jump_chain.length} 跳` : ''}`,
-          current: active?.target.target_id === target.target_id,
-          connect: () => create(target),
-          edit: profiles.canManage ? () => profiles.open(target) : null,
-          remove: profiles.canManage
-            ? () => void profiles.remove(target).catch((error) => message(error.message))
-            : null,
-        });
-      }),
-  );
-}
-$('host-filter').oninput = renderHosts;
 window.addEventListener('pagehide', () => {
   for (const tab of tabs.values()) {
     tab.retry.stop();
@@ -577,15 +472,9 @@ window.addEventListener('pagehide', () => {
 });
 initAccess(
   async () => {
-    targets = await profiles.refresh();
-    $('connection-new').hidden = !profiles.canManage;
-    $('connection-new-tab').hidden = !profiles.canManage;
-    $('new-tab').disabled = !profiles.canManage;
-    renderHosts();
-    if (new URLSearchParams(window[`${product}-viewer`]?.query ?? location.search).get('gateway') === '1' && targets.length === 1)
+    const targets = await workspace.refresh();
+    if (connectorAccess && targets.length === 1)
       await create(targets[0]);
   },
-  async () => {
-    for (const tab of [...tabs.values()]) await remove(tab);
-  },
+  workspace.closeAll,
 );

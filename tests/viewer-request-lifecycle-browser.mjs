@@ -10,12 +10,20 @@ const native = await readFile(new URL('../packages/viewer/access.js', import.met
 const ui = await readFile(new URL('../packages/desk/app.js', import.meta.url), 'utf8');
 const desk = `var productId='${productID}', api='/${productID}/webclient/desk/api/v2',
   access='/${productID}/webclient/access/v2', state={csrf:'',sessionId:'fixture'}, connectionWanted=true,
-  connectionGeneration=0, reconnectTimer, connectionController=null;
+  connectionGeneration=0, reconnectTimer, connectionController=new AbortController(), viewerRecoveryCredential='fixture',
+  transportRecoveryController=new AbortController(), transportRecoveryTimer, transportRecoveryPending=true, transportRecoveryNavigating=true;
+  const recoverySignal=transportRecoveryController.signal;
+  ${ui.slice(ui.indexOf('  function stopViewerTransportRecovery()'), ui.indexOf('  function ensureGeneration('))}
+  ${ui.slice(ui.indexOf('  function cancelConnectionAttempts()'), ui.indexOf('  function stopConnection()'))}
   var chat={clear(){} }; function teardown(){state.sessionId=null;}
   function expireAccess(){connectionWanted=false;}
   ${ui.slice(ui.indexOf('  function requestId()'), ui.indexOf('  function showLogin('))}
   ${ui.slice(ui.indexOf('  function closeOnPageHide()'), ui.indexOf("  window.addEventListener('pagehide', closeOnPageHide);"))}
-  window.addEventListener('pagehide',closeOnPageHide);
+  window.addEventListener('pagehide', () => {
+    closeOnPageHide();
+    if (connectionWanted || viewerRecoveryCredential || transportRecoveryPending || transportRecoveryNavigating ||
+        !recoverySignal.aborted || !connectionController.signal.aborted || state.sessionId !== null) throw Error('incomplete pagehide cleanup');
+  });
   export async function initAccess(){var info=await request('GET',access+'/session/');state.csrf=info.csrf_token;state.accessInstance=info.accessInstance;}
   export function invoke(url,options){return request(options.method,url,options.body,options.signal);}`;
 let slow,

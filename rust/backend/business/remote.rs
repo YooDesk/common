@@ -8,6 +8,27 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{broadcast, watch};
 
+#[derive(Default)]
+pub struct BusinessHub {
+    pub remote: RemoteHub,
+}
+impl BusinessHub {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+pub(crate) fn stream_profile(protocol: &str, sftp: bool) -> (&'static str, &'static [&'static str]) {
+    match protocol {
+        "vnc" => ("rfb.v1", &["vnc.rfb"]),
+        "rdp" => ("rdcleanpath.v1", &[
+            "rdp.desktop", "rdp.input", "rdp.clipboard.text", "rdp.resize", "rdp.clipboard.files",
+        ]),
+        _ if sftp => ("terminal.v1", &["ssh.terminal", "ssh.sftp"]),
+        _ => ("terminal.v1", &["ssh.terminal"]),
+    }
+}
+
 /// 有界业务会话注册表。
 #[derive(Default)]
 pub struct RemoteHub {
@@ -38,8 +59,14 @@ pub struct PendingChallenge {
     pub info: Value,
     /// 一次性回答。
     pub response: Option<tokio::sync::oneshot::Sender<Value>>,
-    pub(crate) expires: tokio::time::Instant,
+    expires: tokio::time::Instant,
     id: uuid::Uuid,
+}
+
+impl PendingChallenge {
+    pub(crate) fn current(&self, session: &RemoteSession) -> bool {
+        tokio::time::Instant::now() < self.expires && !*session.cancel.borrow()
+    }
 }
 
 struct ChallengeGuard<'a> {
@@ -59,9 +86,7 @@ impl Drop for ChallengeGuard<'_> {
 pub struct RemoteSession {
     /// 防止幂等请求重复启动认证。
     pub preparing: AtomicBool,
-    /// 同一连接内的文件传输集合。
-    /// SSH 握手后保活所有跳板。
-    /// 同一 SSH 连接上的 SFTP 子系统。
+    pub protocol: super::ProtocolState,
     /// 当前挑战；新挑战替代旧挑战。
     pub challenge: Mutex<Option<PendingChallenge>>,
     /// 会话错误，不含敏感认证内容。
@@ -115,7 +140,7 @@ impl RemoteHub {
                 .as_ref()
                 .is_some_and(|s| s.len() > 4096)
         {
-            return Err(ApiError::new(400, "invalid_request", "invalid credential"));
+            return Err(ApiError::invalid_request("invalid credential"));
         }
         if credential.persist {
             return Err(ApiError::new(
@@ -127,7 +152,7 @@ impl RemoteHub {
         let mut items = self.credentials.lock().unwrap();
         items.retain(|_, (_, expires, _)| *expires > std::time::Instant::now());
         if items.len() >= session_limit.clamp(64, 1024) {
-            return Err(ApiError::new(429, "capacity_exceeded", "credential limit"));
+            return Err(ApiError::capacity_exceeded("credential limit"));
         }
         let id = uuid::Uuid::new_v4().to_string();
         items.insert(
@@ -148,7 +173,7 @@ impl RemoteHub {
             .get(id)
             .filter(|(o, e, _)| *o == owner && *e > std::time::Instant::now())
             .map(|(_, _, c)| c.clone())
-            .ok_or_else(|| ApiError::new(404, "not_found", "credential expired or not found"))
+            .ok_or_else(|| ApiError::not_found("credential expired or not found"))
     }
     /// 创建会话；相同访问主体的相同请求编号幂等。
     pub fn create(
@@ -181,11 +206,7 @@ impl RemoteHub {
         // 活动配额与幂等历史分开；历史满时仅淘汰最旧的已关闭连接。
         // 相同request_id已在上方命中，重试不会因为腾出空间而重复启动。
         if sessions.values().filter(|s| !*s.cancel.borrow()).count() >= limit {
-            return Err(ApiError::new(
-                429,
-                "capacity_exceeded",
-                "connection limit reached",
-            ));
+            return Err(ApiError::capacity_exceeded("connection limit reached"));
         }
         if sessions.len() >= 1024 {
             let oldest = sessions
@@ -196,11 +217,7 @@ impl RemoteHub {
             if let Some(id) = oldest {
                 sessions.remove(&id);
             } else {
-                return Err(ApiError::new(
-                    429,
-                    "capacity_exceeded",
-                    "connection limit reached",
-                ));
+                return Err(ApiError::capacity_exceeded("connection limit reached"));
             }
         }
         let (cancel, _) = watch::channel(false);
@@ -212,6 +229,7 @@ impl RemoteHub {
         };
         let s = Arc::new(RemoteSession {
             preparing: AtomicBool::new(false),
+            protocol: Default::default(),
             challenge: Mutex::new(None),
             error: Mutex::new(None),
             id: uuid::Uuid::new_v4(),
@@ -242,7 +260,7 @@ impl RemoteHub {
             .get(&id)
             .filter(|s| s.owner.session_id == owner.session_id && s.target.protocol == protocol)
             .cloned()
-            .ok_or_else(|| ApiError::new(404, "not_found", "session not found"))
+            .ok_or_else(|| ApiError::not_found("session not found"))
     }
 
     /// 退出立即关闭连接并移除该访问会话的临时凭据。
@@ -269,7 +287,6 @@ impl RemoteSession {
         let mut receiver = self.cancel.subscribe();
         let _ = receiver.wait_for(|closed| *closed).await;
     }
-    // A queued request must not start remote I/O after session closure.
 
     /// 等待当前挑战的回答，取消和超时都释放等待者。
     pub async fn ask(&self, kind: &str, payload: Value) -> Result<Value, String> {
@@ -311,34 +328,35 @@ impl RemoteSession {
         }
         answer
     }
+    fn status(&self, (name, revision): &(String, u64)) -> Value {
+        let ssh = self.target.protocol == "ssh";
+        let available = !*self.cancel.borrow() && (!ssh || matches!(name.as_str(), "active" | "transport_ready"));
+        let authentication = match (ssh, available, name.as_str()) {
+            (false, _, _) => "unknown",
+            (_, true, _) => "verified",
+            (_, _, "failed") => "failed",
+            _ => "pending",
+        };
+        json!({"state":name, "state_revision":revision.to_string(),
+            "stream_available":available, "target_authentication":authentication})
+    }
+
     /// 获取当前权威快照。VNC 身份由浏览器原生握手确认，服务端保持 unknown。
     pub fn info(&self, product: &str) -> Value {
         let state = self.state.lock().unwrap();
-        let base = format!(
-            "/{product}/webclient/{}/api/v2/sessions/{}/",
-            self.target.protocol, self.id
-        );
-        let available = !*self.cancel.borrow()
-            && (self.target.protocol != "ssh"
-                || state.0 == "active"
-                || state.0 == "transport_ready");
-        let mut features = match self.target.protocol.as_str() {
-            "vnc" => vec!["vnc.rfb"],
-            "rdp" => vec![
-                "rdp.desktop",
-                "rdp.input",
-                "rdp.clipboard.text",
-                "rdp.resize",
-                "rdp.clipboard.files",
-            ],
-            _ => vec!["ssh.terminal"],
-        };
-        json!({ "business_session_id":self.id, "capability":self.target.protocol, "target_id":self.target.id,
-            "state":state.0,"state_revision":state.1.to_string(),"stream_available":available,
-            "target_authentication":if self.target.protocol!="ssh"{"unknown"}else if available{"verified"}else if state.0=="failed"{"failed"}else{"pending"},"stream_profile":match self.target.protocol.as_str(){"vnc"=>"rfb.v1","rdp"=>"rdcleanpath.v1",_=>"terminal.v1"},
-            "features":features,
-            "event_url":format!("{base}events/"),"stream_url":if available {Some(format!("{base}stream/"))} else {None},
-            "access_mode":"local","access_expires_at":crate::timefmt::format_rfc3339(self.owner.absolute_expires_at) })
+        let mut info = self.status(&state);
+        let base = format!("/{product}/webclient/{}/api/v2/sessions/{}/", self.target.protocol, self.id);
+        let (profile, features) = stream_profile(&self.target.protocol, self.protocol.sftp_available());
+        info["business_session_id"] = json!(self.id);
+        info["capability"] = json!(self.target.protocol);
+        info["target_id"] = json!(self.target.id);
+        info["stream_profile"] = json!(profile);
+        info["features"] = json!(features);
+        info["event_url"] = json!(format!("{base}events/"));
+        info["stream_url"] = json!((info["stream_available"] == true).then(|| format!("{base}stream/")));
+        info["access_mode"] = json!("local");
+        info["access_expires_at"] = json!(crate::timefmt::format_rfc3339(self.owner.absolute_expires_at));
+        info
     }
     /// 状态版本单调递增，关闭后晚到连接不能复活。
     pub fn transition(&self, name: &str) {
@@ -351,9 +369,7 @@ impl RemoteSession {
         if matches!(name, "closed" | "failed") {
             self.cancel.send_replace(true);
         }
-        let _ = self
-            .events
-            .send(json!({"state":name,"state_revision":state.1.to_string(),"stream_available":!*self.cancel.borrow()&&(self.target.protocol!="ssh"||name=="active"||name=="transport_ready"),"target_authentication":if self.target.protocol!="ssh"{"unknown"}else if name=="active"||name=="transport_ready"{"verified"}else if name=="failed"{"failed"}else{"pending"}}));
+        let _ = self.events.send(self.status(&state));
     }
     /// 幂等关闭所有关联通道。
     pub fn close(&self) {
@@ -367,11 +383,7 @@ impl RemoteSession {
                 "active" | "transport_ready"
             )
         {
-            return Err(ApiError::new(
-                409,
-                "state_conflict",
-                "authentication is not ready",
-            ));
+            return Err(ApiError::state_conflict("authentication is not ready"));
         }
         if *self.cancel.borrow() || self.attached.swap(true, Ordering::SeqCst) {
             return Err(ApiError::new(
@@ -381,5 +393,189 @@ impl RemoteSession {
             ));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::access::{AccessMode, LocalPrincipal};
+
+    #[test]
+    fn credential_capacity_tracks_configured_sessions_and_preserves_owner_isolation() {
+        for (configured, capacity) in [(16, 64), (96, 96), (2048, 1024)] {
+            let hub = RemoteHub::default();
+            let credential = || Credential {
+                kind: "password".into(),
+                secret: "temporary-test-secret".into(),
+                passphrase: None,
+                persist: false,
+            };
+            for _ in 0..capacity {
+                let id = hub.credential(1, credential(), configured).unwrap();
+                assert!(hub.resolve_credential(1, &id).is_ok());
+                assert_eq!(
+                    hub.resolve_credential(2, &id).err().unwrap().code,
+                    "not_found"
+                );
+            }
+            assert_eq!(
+                hub.credential(1, credential(), configured)
+                    .err()
+                    .unwrap()
+                    .code,
+                "capacity_exceeded"
+            );
+        }
+    }
+
+    fn owner() -> AccessContext {
+        let now = std::time::SystemTime::now();
+        AccessContext {
+            session_id: 1,
+            principal: LocalPrincipal {
+                principal_id: "test".into(),
+                scopes: vec![],
+            },
+            mode: AccessMode::Cookie,
+            csrf: "test".into(),
+            expires_at: now + std::time::Duration::from_secs(3600),
+            absolute_expires_at: now + std::time::Duration::from_secs(43200),
+            created_at: now,
+        }
+    }
+
+    pub(crate) fn create(
+        hub: &RemoteHub,
+        request: &str,
+        limit: usize,
+    ) -> Result<Arc<RemoteSession>, ApiError> {
+        let target = serde_json::from_value(json!({
+            "id":"test-vnc", "label":"Test", "protocol":"vnc", "host":"127.0.0.1", "port":5900
+        }))
+        .unwrap();
+        hub.create(
+            owner(),
+            target,
+            vec![],
+            request.into(),
+            "same-body".into(),
+            limit,
+        )
+    }
+
+    #[test]
+    fn snapshots_and_events_agree_on_stream_and_authentication_state() {
+        for (protocol, profile, features) in [
+            ("vnc", "rfb.v1", json!(["vnc.rfb"])),
+            ("rdp", "rdcleanpath.v1", json!(["rdp.desktop", "rdp.input", "rdp.clipboard.text", "rdp.resize", "rdp.clipboard.files"])),
+            ("ssh", "terminal.v1", json!(["ssh.terminal"])),
+        ] {
+            let target = serde_json::from_value(json!({
+                "id":"test", "label":"Test", "protocol":protocol, "host":"127.0.0.1", "port":1234
+            })).unwrap();
+            let session = RemoteHub::default().create(owner(), target, vec![], "create".into(), "body".into(), 1).unwrap();
+            let mut events = session.events.subscribe();
+            for (name, ssh_auth) in [("waiting_challenge", "pending"), ("active", "verified"), ("failed", "failed")] {
+                session.transition(name);
+                let event = events.try_recv().unwrap();
+                let info = session.info("test");
+                let available = name != "failed" && (protocol != "ssh" || name == "active");
+                assert_eq!(info["stream_profile"], profile);
+                assert_eq!(info["features"], features);
+                assert_eq!(info["stream_url"].is_string(), available);
+                assert_eq!(info["stream_available"], available);
+                assert_eq!(info["target_authentication"], if protocol == "ssh" { ssh_auth } else { "unknown" });
+                for field in ["state", "state_revision", "stream_available", "target_authentication"] {
+                    assert_eq!(event[field], info[field], "{protocol}: {name} {field}");
+                }
+            }
+        }
+        assert_eq!(stream_profile("ssh", true).1, ["ssh.terminal", "ssh.sftp"]);
+    }
+
+    #[test]
+    fn closed_history_does_not_block_new_connections_or_evict_active_sessions() {
+        let hub = RemoteHub::default();
+        let active = create(&hub, "active", 2).unwrap();
+        for i in 0..1023 {
+            create(&hub, &format!("closed-{i}"), 2).unwrap().close();
+        }
+        assert_eq!(hub.sessions.lock().unwrap().len(), 1024);
+        let recent = create(&hub, "closed-1022", 2).unwrap();
+        assert!(*recent.cancel.borrow());
+        let next = create(&hub, "new", 2).unwrap();
+        assert_eq!(hub.sessions.lock().unwrap().len(), 1024);
+        assert!(Arc::ptr_eq(&active, &create(&hub, "active", 2).unwrap()));
+        assert!(Arc::ptr_eq(&next, &create(&hub, "new", 2).unwrap()));
+        assert!(Arc::ptr_eq(
+            &recent,
+            &create(&hub, "closed-1022", 2).unwrap()
+        ));
+        assert_eq!(
+            create(&hub, "over-limit", 2).err().unwrap().code,
+            "capacity_exceeded"
+        );
+        next.close();
+        assert!(create(&hub, "after-close", 2).is_ok());
+        assert!(hub.find(&owner(), active.id, "vnc").is_ok());
+    }
+
+    #[tokio::test]
+    async fn native_failure_is_terminal_before_the_stream_finishes() {
+        let session = create(&RemoteHub::default(), "terminal-failure", 1).unwrap();
+        let mut events = session.events.subscribe();
+        session.transition("failed");
+        assert!(*session.cancel.borrow());
+        assert!(!session.info("test")["stream_available"].as_bool().unwrap());
+        let event = events.recv().await.unwrap();
+        assert_eq!(event["state"], "failed");
+        assert_eq!(event["stream_available"], false);
+        session.close();
+        session.transition("active");
+        assert_eq!(session.info("test")["state"], "failed");
+        assert!(events.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn dropping_challenge_wait_clears_only_its_own_slot() {
+        let session = create(&RemoteHub::default(), "abandoned-challenge", 1).unwrap();
+        let first_id = {
+            let wait = session.ask("certificate", json!({}));
+            tokio::pin!(wait);
+            assert!(futures_util::poll!(&mut wait).is_pending());
+            assert!(session.ask("host_key", json!({})).await.is_err());
+            let pending = session.challenge.lock().unwrap();
+            pending.as_ref().unwrap().id
+        };
+        assert!(session.challenge.lock().unwrap().is_none());
+        let wait = session.ask("host_key", json!({}));
+        tokio::pin!(wait);
+        assert!(futures_util::poll!(&mut wait).is_pending());
+        assert_ne!(
+            session.challenge.lock().unwrap().as_ref().unwrap().id,
+            first_id
+        );
+        session.close();
+        assert!(wait.await.is_err());
+        assert!(session.challenge.lock().unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn cancelled_wait_and_challenge_observe_an_already_closed_session() {
+        let hub = RemoteHub::default();
+        let session = create(&hub, "cancel-before-subscribe", 1).unwrap();
+        session.close();
+        tokio::time::timeout(std::time::Duration::from_millis(50), session.cancelled())
+            .await
+            .unwrap();
+        let answer = tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            session.ask("credentials", json!({})),
+        )
+        .await
+        .unwrap();
+        assert!(answer.is_err());
+        assert!(session.challenge.lock().unwrap().is_none());
     }
 }

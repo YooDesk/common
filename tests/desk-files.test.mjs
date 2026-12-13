@@ -67,6 +67,31 @@ test('selection stays bound to opened directory while breadcrumbs return to syst
   assert(h.calls.filter((c) => c.action === 'files.upload').every((c) => c.root_id === 'default'));
 });
 
+test('explicit retry keeps the original directory but uses the current input generation', async () => {
+  let attempts = 0;
+  const panel = harness(async (body) => {
+    if (body.action === 'files.list') {
+      return {path: '/' + body.path, entries: [{name: 'source', type: 'directory'}]};
+    }
+    if (body.action === 'files.upload') {
+      if (++attempts === 1) throw new Error('not available');
+      return {transfer_id: 7, size: 0};
+    }
+    return {};
+  });
+  await panel.el('files').click();
+  await until(() => panel.el('file-list').children.length);
+  await panel.el('file-list').children[0].children[1].click();
+  panel.upload(file('retry', 0));
+  await until(() => panel.rows()[0].dataset.state === 'failed');
+  await panel.crumb('/').click();
+  panel.state.inputVersion++;
+  panel.action('重试 retry').click();
+  await until(() => panel.rows()[1].dataset.state === 'completed');
+  const uploads = panel.calls.filter((call) => call.action === 'files.upload');
+  assert.deepEqual(uploads.map(({path, root_id}) => [path, root_id]), [['source/retry', 'default'], ['source/retry', 'default']]);
+});
+
 test('stale directory response cannot overwrite newer navigation', async () => {
   const first = deferred();
   const h = harness(async (body) =>

@@ -12,14 +12,14 @@ let toastTimer = 0;
 let desktopAccount = null, desktopCommandBusy = false;
 let summaryRequest = null;
 let androidAccountRequest = false;
-let androidPollBusy = false, androidCapturePrompted = false;
+const pageTitles = { assist: '远程协助', devices: '设备', about: '关于', permissions: '权限与设置' };
 let lastUpdate = null;
 let aboutRequest = null;
 const androidRequests = new Map();
 const androidNamespace = `${productId}-android`;
 if (window[androidNamespace]) {
   document.documentElement.classList.add('android-shell');
-  window[`${androidNamespace}-resume`] = () => { resumeAndroidPermissions(); void refreshSummary(); };
+  window[`${androidNamespace}-resume`] = () => { refreshAndroidPermissions(); void refreshSummary(); };
   window[`${androidNamespace}-show-password`] = () => displayPassword(true);
   window[`${androidNamespace}-hide-password`] = () => displayPassword(false);
   $('authorization-link').addEventListener('click', event => {
@@ -78,35 +78,31 @@ async function localApi(path, body, method = body === undefined ? 'GET' : 'POST'
 // 中文注释：切换页签保留输入状态，安卓权限页独立于账号登录。
 function switchPage(next) {
   page = next;
-  for (const name of ['assist', 'devices', 'about', 'permissions']) {
+  for (const name of Object.keys(pageTitles)) {
     $(name + '-page').hidden = name !== next;
     $('nav-' + name).classList.toggle('active', name === next);
     if (name === next) $('nav-' + name).setAttribute('aria-current', 'page'); else $('nav-' + name).removeAttribute('aria-current');
   }
-  $('page-title').textContent = { assist: t('远程协助'), devices: t('设备'), about: t('关于'), permissions: t('权限与设置') }[next];
+  $('page-title').textContent = t(pageTitles[next]);
   if (next === 'devices') void refreshDevices();
 
-  if (next === 'permissions') { refreshAndroidPermissions(); void refreshAndroidCaptureReadiness(); }
+  if (next === 'permissions') refreshAndroidPermissions();
 }
-// 中文注释：只在宿主提供安卓桥接时显示权限页，普通浏览器不展示无效入口。
-function androidBridge() { return window[androidNamespace]; }
 // 中文注释：读取真实系统状态，旧版宿主缺少接口时提示升级。
 function refreshAndroidPermissions() {
-  const bridge = androidBridge();
+  const bridge = window[androidNamespace];
   $('nav-permissions').hidden = !bridge;
   if (!bridge) return;
-  if (window[androidNamespace]) {
-    const sharing = bridge.isScreenCaptureRunning();
-    $('android-permission-toolbar').hidden = false;
-    const label = sharing ? t('停止共享') : t('开启录屏');
-    setText('permission-capture', label);
-    setText('capture-hint', t('开启录屏后，请在系统页面确认授权。'));
-    if (typeof bridge.requestNotifications === 'function') {
-      setText('permission-notification', t('通知设置'));
-    }
+  const sharing = bridge.isScreenCaptureRunning();
+  $('android-permission-toolbar').hidden = false;
+  setText('permission-capture', sharing ? t('停止共享') : t('开启录屏'));
+  setText('capture-hint', t('开启录屏后，请在系统页面确认授权。'));
+  if (typeof bridge.requestNotifications === 'function') setText('permission-notification', t('通知设置'));
+  if (page === 'permissions' && !document.hidden) {
+    setText('capture-state', !sharing ? t('尚未开启录屏') :
+      bridge.isCaptureFrameReady() ? t('正在共享屏幕') : t('录屏已授权，等待首帧。'));
   }
   for (const [id, method, yes, no] of [
-    ...window[androidNamespace] ? [] : [['capture-state', 'isScreenCaptureRunning', t('正在共享屏幕'), t('尚未开启录屏')]],
     ['accessibility-state', 'isAccessibilityReady', t('已开启远程操作'), t('尚未开启无障碍输入服务')],
     ['battery-state', 'isIgnoringBatteryOptimizations', t('已忽略电池优化'), t('仍受电池优化限制')],
     ['notification-state', 'canPostNotifications', t('已允许通知'), t('尚未允许通知')]
@@ -115,12 +111,6 @@ function refreshAndroidPermissions() {
     catch (_) { setText(id, t('暂时无法读取，请重试')); }
   }
 }
-function refreshAndroidCaptureReadiness() {
-  const bridge = window[androidNamespace];
-  if (!bridge || page !== 'permissions' || document.hidden) return;
-  if (!bridge.isScreenCaptureRunning()) { setText('capture-state', t('尚未开启录屏')); return; }
-  setText('capture-state', bridge.isCaptureFrameReady() ? t('正在共享屏幕') : t('录屏已授权，等待首帧。'));
-}
 function setText(id, value) {
   const node = $(id);
   if (node.textContent !== value) node.textContent = value;
@@ -128,28 +118,11 @@ function setText(id, value) {
 // 中文注释：统一调用宿主权限入口，缺失接口时给出升级提示。
 function invokeAndroid(method) {
   try {
-    const bridge = androidBridge();
+    const bridge = window[androidNamespace];
     if (!bridge || typeof bridge[method] !== 'function') { toast('当前应用不支持此入口，请更新应用。'); return false; }
     bridge[method](); return true;
   } catch (_) { toast('无法打开系统授权，请重试。'); return false; }
 }
-// 中文注释：独立轮询在线连接，不受账号恢复耗时影响；每轮在线会话仅自动申请一次，拒绝后可手动重试。
-async function pollAndroidCapture() {
-  if (!androidBridge() || document.hidden || androidPollBusy) return;
-  androidPollBusy = true;
-  try {
-    refreshAndroidPermissions();
-    if (window[androidNamespace]) return;
-    const data = await localApi('/api/admin/viewers/online');
-    if (!Array.isArray(data.viewers)) return;
-    if (!data.viewers.length) { androidCapturePrompted = false; return; }
-    if (androidBridge().isScreenCaptureRunning()) return;
-    if (!androidCapturePrompted) androidCapturePrompted = invokeAndroid('requestScreenCapture');
-  } catch (_) { /* 中文注释：网络暂时失败保留状态，下一轮重试。 */ }
-  finally { androidPollBusy = false; }
-}
-// 中文注释：从系统设置回到前台后立即刷新权限，并检查待授权的连接。
-function resumeAndroidPermissions() { refreshAndroidPermissions(); void pollAndroidCapture(); void refreshAndroidCaptureReadiness(); }
 function displayPassword(visible) {
   $('password').type = visible ? 'text' : 'password';
   const button = $('password-visibility');
@@ -159,9 +132,8 @@ function displayPassword(visible) {
   if (!visible) window[androidNamespace]?.protectVisiblePassword(false);
 }
 // 中文注释：账号状态完全来自 Server，浏览器不保存或恢复任何登录令牌。
-function renderState(message) { renderDesktopState(message); }
 // 中文注释：账号状态来自 Server；悬浮提示展示完整账号及对应操作，与 Qt 账号入口保持一致。
-function renderDesktopState(message) {
+function renderState(message) {
   const state = desktopAccount?.state || 'unavailable', hasAccount = !!desktopAccount?.has_account;
   const waiting = state === 'waiting_browser', pending = state === 'logout_pending';
   const account = $('account-name');
@@ -255,12 +227,10 @@ async function refreshAbout() {
 }
 // 中文注释：仅在 Server 本次在线确认有效更新后提示，启动恢复的缓存和商店入口不触发红点。
 function renderAbout() {
-  if (!lastUpdate) {
-    $('about-product').textContent = t('{product}远程控制');
-    $('about-version').textContent = t('当前版本：{version}', { version: summary?.version || '—' });
-    return;
-  }
   const update = lastUpdate;
+  $('about-product').textContent = t('{product}远程控制');
+  $('about-version').textContent = t('当前版本：{version}', { version: (update ? update.current_version : summary?.version) || '—' });
+  if (!update) return;
   const availableVersion = String(update.available_version || '');
   const currentVersion = String(update.current_version || '');
   const differentVersion = /^\d+\.\d+\.\d+\.\d+$/.test(availableVersion) &&
@@ -269,8 +239,6 @@ function renderAbout() {
   const hasUpdate = update.update_available === true && !['idle', 'up_to_date', 'installed'].includes(update.state) && differentVersion;
   $('nav-about').classList.toggle('has-update', hasUpdate);
   $('about-update-dot').hidden = !hasUpdate;
-  $('about-product').textContent = t('{product}远程控制');
-  $('about-version').textContent = t('当前版本：{version}', { version: update.current_version || '—' });
   $('about-update-state').textContent = (update.state === 'installed' ? t('更新安装成功。') : serverMessage(update.message)) || t(update.install_mode === 'store' ? '请通过应用商店检查更新。' : '自动检查将在后台运行。');
   $('update-automatic').checked = !!update.automatic_download;
   const store = update.install_mode === 'store';
@@ -299,15 +267,16 @@ function clearSummaryRequest() { summaryRequest = null; }
 // 中文注释：轮询摘要时保留密码草稿与进行中的开关选择，远程协助关闭时禁用邀请复制。
 let savingLocalSettings = false;
 let passwordDraft = false;
+function disableSettingsActions(disabled) {
+  for (const id of ['local-protocols', 'save-password', 'remote-access']) $(id).disabled = disabled;
+}
 async function refreshLocalSettings() {
   if (savingLocalSettings) return;
   let settings;
   try { settings = await localApi('/api/admin/local-settings'); } catch { settings = null; }
   if (savingLocalSettings) return;
-  $('local-protocols').disabled = !settings;
   $('password').disabled = !settings;
-  $('save-password').disabled = !settings;
-  $('remote-access').disabled = !settings;
+  disableSettingsActions(!settings);
   $('local-settings-status').textContent = settings ? '' : t('本机服务设置不可用');
   if (settings && summary) {
     if (!passwordDraft && document.activeElement !== $('password')) $('password').value = settings.password || '';
@@ -319,7 +288,7 @@ async function refreshLocalSettings() {
   }
 }
 async function loadSummary() {
-  const fresh = await localApi('/api/admin/summary'); summary = fresh;
+  summary = await localApi('/api/admin/summary');
   await refreshLocalSettings();
   await refreshDesktopAccount(); renderState(); renderAbout();
   updateSessionControls();
@@ -544,10 +513,7 @@ function bindEvents() {
   // 中文注释：只重译当前界面，保留账号、密码输入、备注内容、页签及后台更新任务。
   $('language-select').onchange = function changeLanguage() { setLanguage(this.value); applyLanguage(); };
   // 中文注释：导航不重新加载账号状态。
-  $('nav-assist').onclick = function assistancePage() { switchPage('assist'); };
-  $('nav-devices').onclick = function devicesPage() { switchPage('devices'); };
-  // 中文注释：关于入口切换到独立版本及更新状态页面。
-  $('nav-about').onclick = function aboutPage() { switchPage('about'); };
+  for (const name of Object.keys(pageTitles)) $('nav-' + name).onclick = () => switchPage(name);
   // 中文注释：手动刷新实际服务版本和更新任务状态。
   $('check-updates').onclick = function checkUpdatesClick() { void perform(this, checkUpdates); };
   // 中文注释：商店平台获取发布入口后直接打开系统商店，其他平台继续后台检查和下载。
@@ -575,17 +541,16 @@ function bindEvents() {
   // 中文注释：界面只提交确认，不下载或执行包文件。
   async function confirmUpdate() { if (window.confirm(t(lastUpdate?.install_mode === 'android' ? '将打开 Android 系统安装器，是否继续？' : '安装更新将断开远程会话并重启服务，是否立即更新？'))) await submitUpdate('update_install', { confirmed: true }); }
   // 中文注释：权限入口均由用户点击触发，由宿主在主线程打开系统设置。
-  $('nav-permissions').onclick = function permissionsPage() { switchPage('permissions'); };
-  $('permission-refresh').onclick = resumeAndroidPermissions;
+  $('permission-refresh').onclick = refreshAndroidPermissions;
   $('permission-app-settings').onclick = () => invokeAndroid('openAppSettings');
   $('permission-notification').onclick = () => invokeAndroid(
-    typeof androidBridge()?.requestNotifications === 'function' ? 'requestNotifications' : 'openAppSettings');
+    typeof window[androidNamespace]?.requestNotifications === 'function' ? 'requestNotifications' : 'openAppSettings');
   for (const [id, method] of [['permission-capture', 'requestScreenCapture'], ['permission-accessibility', 'openAccessibilitySettings'], ['permission-battery', 'openBatteryOptimizationSettings'], ['permission-background-power', 'openBackgroundPowerSettings']]) {
     // 中文注释：绑定当前权限按钮对应的系统入口。
     $(id).onclick = function openPermission() { invokeAndroid(method); };
   }
-  document.addEventListener('visibilitychange', resumeAndroidPermissions);
-  window.addEventListener('focus', resumeAndroidPermissions);
+  document.addEventListener('visibilitychange', refreshAndroidPermissions);
+  window.addEventListener('focus', refreshAndroidPermissions);
   // 中文注释：仅切换显示类型，默认隐藏长期密码。
   $('password').oninput = () => { passwordDraft = true; };
   $('password-visibility').onclick = function togglePassword() {
@@ -597,9 +562,7 @@ function bindEvents() {
   async function saveLocalSettings(update) {
     if (savingLocalSettings) return;
     savingLocalSettings = true;
-    $('local-protocols').disabled = true;
-    $('save-password').disabled = true;
-    $('remote-access').disabled = true;
+    disableSettingsActions(true);
     try {
       await localApi('/api/admin/local-settings', update);
       if (update.action === 'password') { passwordDraft = false; $('password').blur(); }
@@ -650,7 +613,7 @@ function bindEvents() {
 // 中文注释：即刻重译静态标签和缓存状态，不刷新页面、不发账号或设备写入请求。
 function applyLanguage() {
   translateStatic(); $('language-select').value = getLanguage();
-  $('page-title').textContent = { assist: t('远程协助'), devices: t('设备'), about: t('关于'), permissions: t('权限与设置') }[page];
+  $('page-title').textContent = t(pageTitles[page]);
   const passwordTitle = $('password').type === 'password' ? t('显示密码') : t('隐藏密码');
   $('password-visibility').title = passwordTitle; $('password-visibility').setAttribute('aria-label', passwordTitle);
   renderState(); renderAbout(); renderHistory(); refreshAndroidPermissions();
@@ -661,17 +624,16 @@ function applyLanguage() {
 }
 // 中文注释：页面只启动 UI 与系统权限轮询，不创建、存储或恢复浏览器账号凭据。
 async function initialize() {
-  bindEvents(); applyLanguage(); renderHistory();
+  bindEvents(); applyLanguage();
   for (const id of ['check-updates', 'install-update', 'update-automatic']) {
     $(id).disabled = true;
   }
   $('update-automatic').closest('label').hidden = true;
-  $('about-update-state').textContent = ''; resumeAndroidPermissions();
+  $('about-update-state').textContent = '';
   try { await refreshSummary(); } catch (error) { showError(error); }
   if (window[androidNamespace]) {
     setTimeout(pollAndroidStatus, 4000);
   } else {
-    setInterval(pollAndroidCapture, 2000);
     setInterval(pollService, 2000);
   }
   setInterval(pollAccountState, 30000);
@@ -679,7 +641,7 @@ async function initialize() {
 async function pollAndroidStatus() {
   try {
     if (document.hidden || summaryRequest || androidAccountRequest || desktopCommandBusy) return;
-    if (page === 'permissions') { refreshAndroidPermissions(); void refreshAndroidCaptureReadiness(); }
+    if (page === 'permissions') refreshAndroidPermissions();
     if (!summary) { await pollService(); return; }
     androidAccountRequest = true;
     if (await refreshDesktopAccount()) { renderState(); updateSessionControls(); }

@@ -4,10 +4,33 @@ import { connectRelay } from './relay.js';
 import { resumableMux } from './resume-mux.js';
 import { connectRTC, ConnectivityError } from './rtc.js';
 import { openMediaSocket } from './media-socket.js';
-import { jitterDelay } from './drain-poller.js';
+import { jitterDelay, waitOrAbort } from './drain-poller.js';
 
 const turnRefreshLeadMs = 75000;
 const turnRefreshRetryMs = 5000;
+
+export function carrierConfiguration(ice, path, switchable) {
+  if (!ice) throw new ConnectivityError('candidate ICE unavailable');
+  const turn = path === 'turn';
+  const allowRelay = turn || (!switchable && path === 'mixed');
+  const invalid = () => new Error('unauthorized candidate ICE configuration');
+  if (ice.ice_transport_policy !== (turn ? 'relay' : 'all')) throw invalid();
+  const expiries = [];
+  const iceServers = ice.ice_servers.map(({ urls, username, credential, credential_expires_at }) => {
+    if (!urls.length) throw invalid();
+    if (urls.every((url) => /^turns?:/.test(url))) {
+      if (!allowRelay || !username || !credential) throw invalid();
+      expiries.push(Date.parse(credential_expires_at));
+      return { urls, username, credential };
+    }
+    if (turn || username || credential || !urls.every((url) => /^stuns?:/.test(url))) throw invalid();
+    return { urls };
+  });
+  return {
+    turnCredentialExpiresAt: switchable && !expiries.length ? undefined : Math.min(...expiries),
+    configuration: { iceTransportPolicy: ice.ice_transport_policy, iceServers },
+  };
+}
 
 export async function connectResumableSession({ context, grant, getGrant, prepareCarrier, policy, onProbeError, signal,
   initialRTCPath = 'stun', probeFallback = true, autoProbe = true,
@@ -176,7 +199,7 @@ export async function connectResumableSession({ context, grant, getGrant, prepar
           failRecovery(failure);
           return;
         }
-        await waitToRetry(delay);
+        await waitOrAbort(jitterDelay(delay), outerSignal);
         delay = Math.min(delay * 2, 5000);
       }
     }).catch(error => {
@@ -189,19 +212,6 @@ export async function connectResumableSession({ context, grant, getGrant, prepar
 
   outerSignal.addEventListener('abort', session.close, { once: true });
 
-  function waitToRetry(delay) {
-    if (outerSignal.aborted) return Promise.resolve();
-    return new Promise(resolve => {
-      const finish = () => {
-        clearTimeout(timer);
-        outerSignal.removeEventListener('abort', finish);
-        resolve();
-      };
-      const timer = setTimeout(finish, jitterDelay(delay));
-      outerSignal.addEventListener('abort', finish, {once:true});
-    });
-  }
-
   async function bootstrap() {
     let delay = 250;
     while (!session.attached) {
@@ -211,7 +221,7 @@ export async function connectResumableSession({ context, grant, getGrant, prepar
       } catch (error) {
         if (!retryBootstrap) throw error;
         outerSignal.throwIfAborted();
-        await waitToRetry(delay);
+        await waitOrAbort(jitterDelay(delay), outerSignal);
         delay = Math.min(delay * 2, 5000);
       }
     }

@@ -4,7 +4,9 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = await readFile(new URL('../packages/viewer/ssh.js', import.meta.url), 'utf8');
-const start = source.indexOf("$('private-key-file').onchange");
+const access = await readFile(new URL('../packages/viewer/access.js', import.meta.url), 'utf8');
+const challengeAPI = access.slice(access.indexOf('export function sessionURL'), access.indexOf('export function createSession')).replaceAll('export ', '');
+const start = source.indexOf('async function credentialAnswer');
 const end = source.indexOf('const cancelChallenge', start);
 
 test('a delayed credential upload cannot answer or alter a replacement challenge', async () => {
@@ -31,7 +33,7 @@ test('a delayed credential upload cannot answer or alter a replacement challenge
       });
     },
   });
-  vm.runInContext(source.slice(start, end), context);
+  vm.runInContext(challengeAPI + source.slice(start, end), context);
   const old = get('challenge-form').onsubmit({ preventDefault() {} });
   context.challenge = second;
   get('challenge-submit').disabled = true;

@@ -22,10 +22,16 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
   const objectUrls = new Map();
   const pending = (task) =>
     !["completed", "failed", "cancelled"].includes(task.status);
+  const cancellable = (task) => pending(task) && !["committing", "saving"].includes(task.status);
+  const progress = (task) => task.size ? (task.offset / task.size) * 100 : task.status === "completed" ? 100 : 0;
   const allowed = () =>
     supported && state.sessionId && !state.readonly && !state.modePending;
-  const endpoint = (body, session = state.sessionId) =>
-    request("POST", `${api}/sessions/${session}/endpoint/`, body);
+  const captureSession = () => ({ session: state.sessionId, inputVersion: state.inputVersion });
+  const captureLocation = () => ({ directory, rootId, location: currentPath });
+  const currentSession = ({ session, inputVersion }) =>
+    session === state.sessionId && inputVersion === state.inputVersion;
+  const endpoint = (body, session = state.sessionId, ...options) =>
+    request("POST", `${api}/sessions/${session}/endpoint/`, body, ...options);
   const join = (base, name) => [base, name].filter(Boolean).join("/");
   const bytesText = (value) => {
     const units = ["B", "KiB", "MiB", "GiB"];
@@ -123,79 +129,49 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
     el("file-drop-path").title = currentPath;
     updateAvailability();
   }
+  function updateFileCount() {
+    const filter = el("file-filter").value.trim().toLocaleLowerCase();
+    const visible = filter ? entries.filter((entry) => entry.name.toLocaleLowerCase().includes(filter)) : entries;
+    const count = filter ? `${visible.length} / ${entries.length}` : entries.length;
+    el("file-count").textContent = `${count} 项` + (listingTruncated ? " (仅显示部分项目)" : "");
+    return { filter, visible };
+  }
   function renderEntries() {
     const list = el("file-list");
     list.replaceChildren();
-    const filter = el("file-filter").value.trim().toLocaleLowerCase();
-    const visible = entries.filter((entry) =>
-      entry.name.toLocaleLowerCase().includes(filter),
-    );
-    el("file-count").textContent = (filter
-      ? `${visible.length} / ${entries.length} 项`
-      : `${entries.length} 项`) + (listingTruncated ? " (仅显示部分项目)" : "");
+    const { filter, visible } = updateFileCount();
     if (!visible.length) {
-      list.append(
-        make(
-          "li",
-          filter ? "没有匹配的文件" : "此目录为空，可将文件拖到这里上传",
-          "file-empty",
-        ),
-      );
+      const message = filter ? "没有匹配的文件" : "此目录为空，可将文件拖到这里上传";
+      list.append(make("li", message, "file-empty"));
     }
     for (const entry of visible) {
       const folder = entry.type === "directory";
       const drive = entry.type === "root";
       const row = make("li", undefined, "file-entry");
       row.dataset.name = entry.name;
-      const icon = make(
-        "span",
-        undefined,
-        folder ? "file-icon folder" : drive ? "file-icon drive" : "file-icon",
-      );
+      const icon = make("span", undefined, folder ? "file-icon folder" : drive ? "file-icon drive" : "file-icon");
       icon.setAttribute("aria-hidden", "true");
-      const name =
-        folder || drive
-          ? button(
-              entry.name,
-              `${drive ? "打开磁盘" : "打开目录"} ${entry.name}`,
-              () =>
-                listFiles(
-                  drive ? "" : join(directory, entry.name),
-                  drive ? entry.root_id : rootId,
-                ),
-            )
-          : make("span", entry.name);
+      const open = () => drive ? listFiles("", entry.root_id) : listFiles(join(directory, entry.name));
+      const name = folder || drive
+        ? button(entry.name, `${drive ? "打开磁盘" : "打开目录"} ${entry.name}`, open)
+        : make("span", entry.name);
       name.className = "file-name";
       name.title = entry.name;
-      row.append(
-        icon,
-        name,
-        make(
-          "span",
-          drive ? "磁盘" : folder ? "文件夹" : bytesText(entry.size),
-          "file-size",
-        ),
-      );
+      const size = drive ? "磁盘" : folder ? "文件夹" : bytesText(entry.size);
+      row.append(icon, name, make("span", size, "file-size"));
       if (!folder && !drive) {
-        const download = button("下载", `下载 ${entry.name}`, () =>
-          enqueue([{ name: entry.name, size: entry.size }], "download"),
-        );
+        const download = button("下载", `下载 ${entry.name}`, () => enqueue([entry], "download"));
         download.disabled = !allowed() || cleanupBlocked;
         row.append(download);
       }
       if (!drive) {
         const actions = make("div", undefined, "file-actions");
-        actions.append(
-          button("重命名", `重命名 ${entry.name}`, () =>
-            openOperation("rename", entry),
-          ),
-          button("删除", `删除 ${entry.name}`, () =>
-            openOperation("delete", entry),
-          ),
-        );
-        actions.lastChild.classList.add("danger");
-        for (const control of actions.children)
+        for (const [action, label] of [["rename", "重命名"], ["delete", "删除"]]) {
+          const control = button(label, `${label} ${entry.name}`, () => openOperation(action, entry));
+          if (action === "delete") control.classList.add("danger");
           control.disabled = !allowed() || cleanupBlocked || loading;
+          actions.append(control);
+        }
         row.append(actions);
       }
       list.append(row);
@@ -208,14 +184,7 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
   // 弹窗绑定打开时的位置和会话；切换模式/断线关闭，不把确认应用到新的目录。
   function openOperation(action, entry = { name: "", type: "file" }) {
     if (!allowed() || cleanupBlocked || loading || rootId === null) return;
-    operation = {
-      action,
-      entry,
-      directory,
-      rootId,
-      session: state.sessionId,
-      inputVersion: state.inputVersion,
-    };
+    operation = { action, entry, ...captureLocation(), ...captureSession() };
     const deleting = action === "delete";
     const folder = entry.type === "directory";
     el("file-dialog-title").textContent =
@@ -256,14 +225,7 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
   el("file-dialog-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const current = operation;
-    if (
-      !current ||
-      current.busy ||
-      !allowed() ||
-      current.session !== state.sessionId ||
-      current.inputVersion !== state.inputVersion
-    )
-      return;
+    if (!current || current.busy || !allowed() || !currentSession(current)) return;
     const name = el("file-name").value;
     if (
       current.action !== "delete" &&
@@ -316,9 +278,10 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
   async function listFiles(destination = directory, selectedRoot = rootId) {
     if (!allowed()) return;
     const version = ++listingVersion;
-    const session = state.sessionId;
-    const inputVersion = state.inputVersion;
+    const owner = captureSession();
+    const isCurrent = () => version === listingVersion && currentSession(owner);
     loading = true;
+    let rendered = false;
     el("file-list").setAttribute("aria-busy", "true");
     el("file-count").textContent = "正在加载…";
     showError();
@@ -328,61 +291,40 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
         selectedRoot === null
           ? { action: "files.roots" }
           : { action: "files.list", path: destination, root_id: selectedRoot },
-        session,
+        owner.session,
       );
-      if (
-        version !== listingVersion ||
-        session !== state.sessionId ||
-        inputVersion !== state.inputVersion ||
-        !allowed()
-      )
-        return;
+      if (!isCurrent() || !allowed()) return;
       directory = destination;
       rootId = selectedRoot;
       windows = response.platform === "windows";
       currentPath = selectedRoot === null ? "我的电脑" : response.path;
       listingTruncated = response.truncated === true;
-      entries = (
-        selectedRoot === null
-          ? response.roots.map((root) => ({
-              name: root.path,
-              type: "root",
-              root_id: root.id,
-            }))
-          : response.entries
-      )
-        .slice()
-        .sort(
-          (left, right) =>
-            Number(right.type === "directory") -
-              Number(left.type === "directory") ||
-            left.name.localeCompare(right.name, "zh-CN", { numeric: true }),
-        );
+      const listing = selectedRoot === null
+        ? response.roots.map(({ path, id }) => ({ name: path, type: "root", root_id: id }))
+        : response.entries.slice();
+      entries = listing.sort((left, right) =>
+        Number(right.type === "directory") - Number(left.type === "directory") ||
+        left.name.localeCompare(right.name, "zh-CN", { numeric: true }),
+      );
       el("file-filter").value = "";
       renderLocation();
       renderEntries();
+      rendered = true;
     } catch (error) {
-      if (
-        version === listingVersion &&
-        session === state.sessionId &&
-        inputVersion === state.inputVersion
-      ) {
+      if (isCurrent()) {
         showError(`无法打开目录：${errorText(error)}`);
       }
     } finally {
       if (version === listingVersion) {
         loading = false;
         el("file-list").setAttribute("aria-busy", "false");
-        const filter = el("file-filter").value.trim().toLocaleLowerCase();
-        el("file-count").textContent = (filter
-          ? `${entries.filter((entry) => entry.name.toLocaleLowerCase().includes(filter)).length} / ${entries.length} 项`
-          : `${entries.length} 项`) + (listingTruncated ? " (仅显示部分项目)" : "");
+        if (!rendered) updateFileCount();
         updateAvailability();
       }
     }
   }
   function taskDetail(task) {
-    const percent = `${task.size ? Math.floor((task.offset / task.size) * 100) : task.status === "completed" ? 100 : 0}%`;
+    const percent = `${Math.floor(progress(task))}%`;
     if (task.status === "queued")
       return `等待${task.direction === "upload" ? "上传到" : "下载自"} ${task.location}`;
     if (task.status === "preparing") return "正在准备…";
@@ -423,17 +365,11 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
         const cancel = button("取消", `取消 ${task.name}`, () =>
           cancelTask(task).catch((error) => showError(errorText(error))),
         );
-        cancel.disabled = ["committing", "saving"].includes(task.status);
+        cancel.disabled = !cancellable(task);
         row.append(cancel);
       } else if (task.status !== "completed") {
         const retry = button("重试", `重试 ${task.name}`, () =>
-          enqueue(
-            [task.file || { name: task.name, size: task.size }],
-            task.direction,
-            task.directory,
-            task.rootId,
-            task.location,
-          ),
+          enqueue([task.file || { name: task.name, size: task.size }], task.direction, task),
         );
         retry.disabled =
           !allowed() || cleanupBlocked || task.session !== state.sessionId;
@@ -447,33 +383,14 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
     el("file-status").textContent = current
       ? `${current.name} · ${taskDetail(current)}${waiting ? ` · ${waiting} 项等待` : ""}`
       : "选择或拖入文件开始传输";
-    el("file-cancel").disabled = !tasks.some(
-      (task) =>
-        pending(task) && !["committing", "saving"].includes(task.status),
-    );
-    if (
-      current &&
-      ["preparing", "committing", "saving"].includes(current.status)
-    )
+    el("file-cancel").disabled = !tasks.some(cancellable);
+    if (current && ["preparing", "committing", "saving"].includes(current.status))
       el("file-progress").removeAttribute("value");
-    else
-      el("file-progress").value = current
-        ? current.size
-          ? (current.offset / current.size) * 100
-          : current.status === "completed"
-            ? 100
-            : 0
-        : 0;
+    else el("file-progress").value = current ? progress(current) : 0;
   }
-  function enqueue(
-    files,
-    direction = "upload",
-    destination = directory,
-    selectedRoot = rootId,
-    location = currentPath,
-  ) {
+  function enqueue(files, direction = "upload", target = captureLocation()) {
     if (!allowed() || cleanupBlocked) return;
-    if (selectedRoot === null) {
+    if (target.rootId === null) {
       showError("请先打开一个磁盘，再选择上传文件");
       return;
     }
@@ -497,11 +414,10 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
         size: file.size,
         offset: 0,
         direction,
-        directory: destination,
-        rootId: selectedRoot,
-        location,
-        session: state.sessionId,
-        inputVersion: state.inputVersion,
+        directory: target.directory,
+        rootId: target.rootId,
+        location: target.location,
+        ...captureSession(),
         status: file.size > MAX_FILE ? "failed" : "queued",
         error: file.size > MAX_FILE ? "单个文件不能超过 1 GiB" : undefined,
       });
@@ -510,44 +426,31 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
     void drain();
   }
   function ensureCurrent(task) {
-    if (
-      task.cancelled ||
-      state.sessionId !== task.session ||
-      state.readonly ||
-      state.modePending ||
-      state.inputVersion !== task.inputVersion
-    ) {
+    if (task.cancelled || !currentSession(task) || state.readonly || state.modePending) {
       throw new Error("传输已取消或会话已结束");
     }
   }
   async function release(task) {
     if (!task.id || task.released) return;
-    if (!task.releasePromise) {
-      task.releasePromise = endpoint(
-        { action: "files.cancel", transfer_id: task.id },
-        task.session,
-      )
-        .then(() => {
-          task.released = true;
-        })
-        .catch((error) => {
-          // 已完成/会话关闭的资源确实不存在；其余清理失败必须可见并停止后续任务。
-          if (error.status === 404 || error.status === 410) {
-            task.released = true;
-            return;
-          }
-          throw error;
-        });
-    }
+    task.releasePromise ??= endpoint(
+      { action: "files.cancel", transfer_id: task.id },
+      task.session,
+    ).catch((error) => {
+      // 已完成/会话关闭的资源确实不存在；其余清理失败必须可见并停止后续任务。
+      if (error.status !== 404 && error.status !== 410) throw error;
+    });
     await task.releasePromise;
+    task.released = true;
   }
-  async function cancelTask(task, reason = "已取消") {
-    if (!pending(task) || ["committing", "saving"].includes(task.status))
-      return;
+  function markCancelled(task, reason) {
     task.cancelled = true;
     task.streamController?.abort();
     task.status = "cancelled";
     task.error = reason;
+  }
+  async function cancelTask(task, reason = "已取消") {
+    if (!cancellable(task)) return;
+    markCancelled(task, reason);
     renderTasks();
     try {
       await release(task);
@@ -574,16 +477,20 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
       renderTasks();
     }
   }
+  function setTransferStatus(task, status) {
+    task.status = status;
+    renderTasks();
+  }
   async function transfer(task) {
     ensureCurrent(task);
-    task.status = "preparing";
-    renderTasks();
+    setTransferStatus(task, "preparing");
     const body = {
       action: `files.${task.direction}`,
       path: join(task.directory, task.name),
       root_id: task.rootId,
     };
-    if (task.direction === "upload") body.size = task.size;
+    const upload = task.direction === "upload";
+    if (upload) body.size = task.size;
     const created = await endpoint(body, task.session);
     task.id = created.transfer_id;
     task.size = created.size;
@@ -591,28 +498,46 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
     // begin 尚未返回也已占住队列；取消/换代后只回收晚到的任务，不发送数据。
     ensureCurrent(task);
     task.started = performance.now();
-    task.status = task.direction === "upload" ? "uploading" : "downloading";
-    renderTasks();
-    if (task.direction === "upload") {
-      if (task.size > 0) {
-        const controller = new AbortController();
-        task.streamController = controller;
-        try {
-          const response = await request(
-            "POST", `${api}/sessions/${task.session}/endpoint/`,
-            task.file, controller.signal, false, task.id,
-          );
+    setTransferStatus(task, upload ? "uploading" : "downloading");
+    const blocks = [];
+    if (!upload || task.size > 0) {
+      const controller = new AbortController();
+      task.streamController = controller;
+      let reader;
+      try {
+        if (upload) {
+          const response = await endpoint(task.file, task.session, controller.signal, false, task.id);
           ensureCurrent(task);
           if (response.offset !== task.size) throw new Error("Incomplete file upload stream");
           task.offset = response.offset;
           reportProgress(task);
-        } finally {
-          task.streamController = undefined;
+        } else {
+          const stream = await endpoint(
+            { action: "files.read", transfer_id: task.id, offset: task.offset },
+            task.session, controller.signal, true,
+          );
+          reader = stream.getReader();
+          while (true) {
+            const block = await reader.read();
+            ensureCurrent(task);
+            if (block.done) break;
+            task.offset += block.value.byteLength;
+            if (task.offset > task.size) throw new Error("File stream exceeds expected size");
+            blocks.push(block.value);
+            reportProgress(task);
+          }
         }
+      } catch (error) {
+        if (!upload) controller.abort();
+        throw error;
+      } finally {
+        reader?.releaseLock();
+        task.streamController = undefined;
       }
+    }
+    if (upload) {
       ensureCurrent(task);
-      task.status = "committing";
-      renderTasks();
+      setTransferStatus(task, "committing");
       const committed = await endpoint(
         { action: "files.commit", transfer_id: task.id },
         task.session,
@@ -622,41 +547,10 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
       if (state.sessionId === task.session)
         diagnostic().fileUploaded = task.size;
     } else {
-      const blocks = [];
-      let done = false;
-      {
-        const controller = new AbortController();
-        task.streamController = controller;
-        let reader;
-        try {
-          const stream = await request(
-            'POST', `${api}/sessions/${task.session}/endpoint/`,
-            { action: 'files.read', transfer_id: task.id, offset: task.offset },
-            controller.signal,
-            true,
-          );
-          reader = stream.getReader();
-          while (true) {
-            const block = await reader.read();
-            ensureCurrent(task);
-            if (block.done) break;
-            task.offset += block.value.byteLength;
-            if (task.offset > task.size) throw new Error('File stream exceeds expected size');
-            blocks.push(block.value);
-            reportProgress(task);
-          }
-          done = true;
-        } finally {
-          if (!done) controller.abort();
-          reader?.releaseLock();
-          task.streamController = undefined;
-        }
-      }
       if (task.offset !== task.size) throw new Error("下载长度不符");
       task.released = true;
       ensureCurrent(task);
-      task.status = "saving";
-      renderTasks();
+      setTransferStatus(task, "saving");
       const url = URL.createObjectURL(new Blob(blocks));
       const link = make("a");
       link.href = url;
@@ -672,7 +566,7 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
       diagnostic().fileDownloaded = task.offset;
     }
     task.status = "completed";
-    if (task.direction === "upload") task.file = undefined;
+    if (upload) task.file = undefined;
   }
   // 单个服务端任务串行执行，批次中的失败不会吞掉后续文件，也不自动重放失败写入。
   async function drain() {
@@ -796,12 +690,7 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
       loading = false;
       cleanupBlocked = false;
       for (const task of tasks) {
-        if (pending(task)) {
-          task.cancelled = true;
-          task.streamController?.abort();
-          task.status = "cancelled";
-          task.error = "连接已断开，请重新选择文件";
-        }
+        if (pending(task)) markCancelled(task, "连接已断开，请重新选择文件");
         task.file = undefined;
       }
       for (const [url, timer] of objectUrls) {

@@ -70,20 +70,15 @@ export async function connectPreferredControl({
         controls.add(control);
         selectedControl = control;
         selectedSession = approved.session;
-        const signaling = {
-          onClose: (listener) => control.onClose(listener),
-          onCandidate: (listener) => control.onCandidate(listener),
-          sendCandidate: (candidate) => control.sendCandidate(candidate),
-          async exchangeOffer(offer, options = {}) {
-            const answer = await control.exchangeOffer(offer, {
-              timeoutMs: budget.remaining(),
-              signal: options.signal ? AbortSignal.any([budget.signal,options.signal]) : budget.signal,
-            });
-            // 新协商已经收到 Connector 响应，旧信令可安全释放。
-            closeOlder(control);
-            return answer;
-          },
-        };
+        const signaling = control.rtcSignaling(async (offer, options = {}) => {
+          const answer = await control.exchangeOffer(offer, {
+            timeoutMs: budget.remaining(),
+            signal: options.signal ? AbortSignal.any([budget.signal,options.signal]) : budget.signal,
+          });
+          // 新协商已经收到 Connector 响应，旧信令可安全释放。
+          closeOlder(control);
+          return answer;
+        });
         let configuration = approved.configuration;
         let laneFeatures;
         try {

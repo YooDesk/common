@@ -44,6 +44,10 @@ test('generation cleanup rejects authorization errors and pre-abort sends nothin
   );
   let calls = 0;
   await assert.rejects(
+    releaseSession({ ...options, timeoutMs: 5001, fetchImpl: async () => calls++ }),
+    TypeError,
+  );
+  await assert.rejects(
     releaseSession({
       ...options,
       signal: AbortSignal.abort(),

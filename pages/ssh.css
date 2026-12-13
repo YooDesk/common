@@ -2,13 +2,6 @@
   background: #ffffff;
   color: #333542;
 }
-.ssh-viewer #hosts .host-delete {
-  flex: 0;
-  width: auto;
-  padding: 6px;
-  color: #b42318;
-  font-size: 16px;
-}
 .ssh-viewer #workspace {
   display: grid;
   grid-template-columns: 54px var(--hosts-width, 210px) minmax(250px, 1fr) auto;
@@ -58,32 +51,11 @@
   overflow: auto;
   border-right: 1px solid #e4e4e4;
 }
-#hosts-sidebar h1 {
-  font-size: 16px;
-  margin: 0 0 24px;
-}
 #hosts-sidebar p {
   color: #737c8c;
 }
 #host-filter {
   width: 100%;
-}
-#hosts {
-  list-style: none;
-  padding: 8px 0;
-}
-#hosts button {
-  display: flex;
-  flex-direction: column;
-  height: auto;
-  text-align: left;
-  width: 100%;
-  padding: 10px;
-  gap: 4px;
-}
-#hosts small {
-  color: #737c8c;
-  font-size: 11px;
 }
 .terminal-workspace {
   min-width: 0;
@@ -349,18 +321,8 @@
 }
 
 #hosts li {
-  display: flex;
   align-items: center;
   gap: 4px;
-}
-#hosts li > button:first-child {
-  flex: 1;
-  min-width: 0;
-}
-#hosts .connection-edit {
-  width: auto;
-  padding: 4px;
-  flex: none;
 }
 .viewer-diagnostics-report {
   white-space: pre-wrap;

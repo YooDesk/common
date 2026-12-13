@@ -1,37 +1,4 @@
-<!doctype html>
-<html
-  lang="zh-CN"
-  data-product-id="__PRODUCT_ID__"
-  data-product-name="__PRODUCT_NAME__"
-  data-capability="rdp"
->
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>__PRODUCT_NAME__-RDP</title>
-    <link rel="icon" href="../assets/product-icon" />
-    <link rel="stylesheet" href="../assets/app.css" />
-    <link rel="stylesheet" href="../assets/remote.css" />
-  </head>
-  <body class="login-required rdp-viewer">
-    <header id="toolbar" class="bar" aria-label="远程桌面工具栏">
-      <button
-        id="toolbar-drag"
-        class="drag-handle"
-        title="拖动工具栏"
-        aria-label="拖动工具栏"
-      >
-        <span></span>
-      </button>
-      <button
-        id="toolbar-pin"
-        class="icon-tool"
-        title="固定工具栏"
-        aria-label="固定工具栏"
-        aria-pressed="false"
-      >
-        固定
-      </button>
+__DESKTOP_HEADER__
       <div class="brand-wrap">
         <button id="brand" class="brand" aria-label="__PRODUCT_NAME__ 连接信息">
           <img src="../assets/product-icon" alt="" /><span
@@ -47,18 +14,7 @@
       ><span class="divider"></span
       ><select id="target" hidden aria-label="RDP 目标"></select
       ><button id="connection-edit" hidden>编辑</button>
-      <select id="mode" class="mode-picker" aria-label="操作模式">
-        <option value="control">控制</option>
-        <option value="view">只看</option>
-      </select>
-      <button
-        id="fit"
-        class="icon-tool"
-        title="适应窗口 / 原始尺寸"
-        aria-pressed="true"
-      >
-        适应窗口</button
-      ><button id="fullscreen" class="icon-tool" title="全屏">全屏</button>
+      __DESKTOP_MODES__
       <select id="resolution" class="mode-picker" aria-label="远端分辨率">
         <option value="1280x720">1280×720</option>
         <option value="1920x1080">1920×1080</option>
@@ -150,17 +106,7 @@
     <section id="login" class="login" hidden>
       <h1>访问验证</h1>
       <p>输入访问密码以使用 RDP。</p>
-      <form id="login-form">
-        <label for="credential">访问密码</label
-        ><input
-          id="credential"
-          type="password"
-          autocomplete="current-password"
-          required
-          minlength="6"
-        /><button type="submit">登录</button>
-      </form>
-      <p id="login-error" class="error" role="alert"></p>
+      __LOGIN_FORM__
     </section>
     <dialog id="rdp-credentials">
       <form id="rdp-credentials-form">

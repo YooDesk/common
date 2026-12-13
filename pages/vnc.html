@@ -1,37 +1,4 @@
-<!doctype html>
-<html
-  lang="zh-CN"
-  data-product-id="__PRODUCT_ID__"
-  data-product-name="__PRODUCT_NAME__"
-  data-capability="vnc"
->
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>__PRODUCT_NAME__-VNC</title>
-    <link rel="icon" href="../assets/product-icon" />
-    <link rel="stylesheet" href="../assets/app.css" />
-    <link rel="stylesheet" href="../assets/remote.css" />
-  </head>
-  <body class="login-required vnc-viewer">
-    <header id="toolbar" class="bar" aria-label="远程桌面工具栏">
-      <button
-        id="toolbar-drag"
-        class="drag-handle"
-        title="拖动工具栏"
-        aria-label="拖动工具栏"
-      >
-        <span></span>
-      </button>
-      <button
-        id="toolbar-pin"
-        class="icon-tool"
-        title="固定工具栏"
-        aria-label="固定工具栏"
-        aria-pressed="false"
-      >
-        固定
-      </button>
+__DESKTOP_HEADER__
       <div class="brand-wrap">
         <button id="brand" class="brand" aria-label="__PRODUCT_NAME__ 连接信息">
           <img src="../assets/product-icon" alt="" /><span
@@ -50,18 +17,7 @@
       ><button id="connection-edit" hidden title="编辑当前连接">编辑</button
       ><select id="vnc-display" class="mode-picker" aria-label="显示器" hidden>
         <option value="all">全部显示器</option></select
-      ><select id="mode" class="mode-picker" aria-label="操作模式">
-        <option value="control">控制</option>
-        <option value="view">只看</option>
-      </select>
-      <button
-        id="fit"
-        class="icon-tool"
-        title="适应窗口 / 原始尺寸"
-        aria-pressed="true"
-      >
-        适应窗口</button
-      ><button id="fullscreen" class="icon-tool" title="全屏">全屏</button>
+      >__DESKTOP_MODES__
       <button id="ctrl-alt-del" title="发送 Ctrl+Alt+Del">Ctrl Alt Del</button>
       <button id="settings" title="连接设置">设置</button
       ><button id="screenshot" title="保存远端截图">截图</button>
@@ -147,17 +103,7 @@
     <section id="login" class="login" hidden>
       <h1>访问验证</h1>
       <p>输入访问密码以连接 VNC。</p>
-      <form id="login-form">
-        <label for="credential">访问密码</label
-        ><input
-          id="credential"
-          type="password"
-          autocomplete="current-password"
-          required
-          minlength="6"
-        /><button type="submit">登录</button>
-      </form>
-      <p id="login-error" class="error" role="alert"></p>
+      __LOGIN_FORM__
     </section>
     <dialog id="vnc-auth">
       <form id="vnc-auth-form">

@@ -1,3 +1,4 @@
+import {WaitQueue} from './wait-queue.js';
 import {connectResumableSession} from './resume-session.js';
 import {connectRTC,ConnectivityError} from './rtc.js';
 import {connectMuxCarrier} from './lane-mux-carrier.js';
@@ -85,7 +86,7 @@ export async function connectFastLaneSession(options,{
     prepareCarrier:(path,{signal})=>prepareRole('interactive',path,signal)});
   signal.throwIfAborted();
   let bulk,bulkFailure;
-  const bulkWaiters=new Set();
+  const bulkWaiters=new WaitQueue();
   // Authorization allows one bulk mux. Keep it alive through repeated carrier outages.
   const bulkReady=connectResume({...options,signal,autoProbe:false,probeFallback:false,retryBootstrap:true,retryRecovery:true,runRTCRecovery,
     onRecoveryFailed:undefined,
@@ -95,8 +96,8 @@ export async function connectFastLaneSession(options,{
       bulk=link;return link;
     });
   void bulkReady.then(
-    link=>{for(const finish of bulkWaiters)finish(null,link);},
-    error=>{bulkFailure=error;for(const finish of bulkWaiters)finish(error);},
+    link=>bulkWaiters.notify(link),
+    error=>{bulkFailure=error;bulkWaiters.reject(error);},
   );
   // When bulk binds after the initial probe, align it with the interactive path.
   const bulkAlignment=bulkReady.then(async()=>{
@@ -191,17 +192,7 @@ export async function connectFastLaneSession(options,{
     if(bulkFailure)return Promise.reject(bulkFailure);
     if(bulkWaiters.size>=256)return Promise.reject(new Error('bulk startup request limit'));
     const waitSignal=AbortSignal.any([signal,AbortSignal.timeout(30000),...(requestSignal?[requestSignal]:[])]);
-    return new Promise((resolve,reject)=>{
-      waitSignal.throwIfAborted();
-      const finish=(error,link)=>{
-        bulkWaiters.delete(finish);
-        waitSignal.removeEventListener('abort',abort);
-        if(error)reject(error);else resolve(link);
-      };
-      const abort=()=>finish(waitSignal.reason);
-      bulkWaiters.add(finish);
-      waitSignal.addEventListener('abort',abort,{once:true});
-    });
+    return bulkWaiters.wait(waitSignal);
   }
 
   const http=Object.create(main.http);

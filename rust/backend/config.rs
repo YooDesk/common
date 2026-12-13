@@ -22,6 +22,7 @@ pub struct Config {
     #[serde(default = "default_enable_drm")]
     pub enable_drm: bool,
     /// 产品 id，决定 URL 前缀与 Cookie 名称。
+    #[cfg_attr(backend_role = "host", serde(default = "compiled_product_id"))]
     pub product_id: String,
     /// 浏览器允许的精确 Origin，例如 `https://127.0.0.1:30443`。
     pub public_origin: String,
@@ -45,9 +46,33 @@ pub struct Config {
     /// 单会话目标码率（bit/s）。
     #[serde(default = "default_bitrate")]
     pub bitrate_bps: u32,
+    #[cfg(not(backend_role = "remote"))]
+    /// Operator-owned shared encoder policy v1: 0 conservative, 1 controlled references.
+    /// Omitted when default so older strict plugin configs remain compatible.
+    #[serde(
+        default,
+        skip_serializing_if = "default_video_policy",
+        deserialize_with = "read_video_policy"
+    )]
+    pub video_reference_policy_v1: u32,
     /// 同时进行的 desk 会话上限。
     #[serde(default = "default_max_sessions")]
     pub max_sessions: usize,
+}
+
+#[cfg(not(backend_role = "remote"))]
+fn default_video_policy(mode: &u32) -> bool {
+    *mode == 0
+}
+#[cfg(not(backend_role = "remote"))]
+fn read_video_policy<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let mode = u32::deserialize(deserializer)?;
+    if mode > 1 {
+        return Err(serde::de::Error::custom(
+            "video_reference_policy_v1 must be 0 or 1",
+        ));
+    }
+    Ok(mode)
 }
 
 fn default_fps() -> u32 {
@@ -58,9 +83,18 @@ fn default_enable_drm() -> bool {
     true
 }
 
+#[cfg(backend_role = "host")]
+fn compiled_product_id() -> String {
+    env!("PRODUCT_ID").into()
+}
+
 /// 固定本机管理入口；测试可显式使用回环随机端口。
 fn default_loopback_bind() -> String {
-    concat!("127.0.0.1:", env!("PRODUCT_LOOPBACK_PORT")).into()
+    if cfg!(backend_role = "desk") {
+        "127.0.0.1:30445".into()
+    } else {
+        concat!("127.0.0.1:", env!("PRODUCT_LOOPBACK_PORT")).into()
+    }
 }
 
 fn default_bitrate() -> u32 {
@@ -68,7 +102,18 @@ fn default_bitrate() -> u32 {
 }
 
 fn default_max_sessions() -> usize {
-    4
+    #[cfg(backend_role = "desk")]
+    {
+        crate::business::desk_session::DEFAULT_MAX_SESSIONS
+    }
+    #[cfg(backend_role = "host")]
+    {
+        5
+    }
+    #[cfg(backend_role = "remote")]
+    {
+        4
+    }
 }
 
 /// 配置错误：启动阶段直接失败，不做默认值兜底。
@@ -102,6 +147,12 @@ impl Config {
             crate::json::parse_json_strict(&raw).map_err(|err| ConfigError::Parse(err.message))?;
         let mut config: Config =
             serde_json::from_value(value).map_err(|err| ConfigError::Parse(err.to_string()))?;
+        #[cfg(backend_role = "host")]
+        if config.product_id != env!("PRODUCT_ID") {
+            return Err(ConfigError::Parse(
+                "product_id does not match the compiled product".into(),
+            ));
+        }
         config.resolve_paths(path);
         if !config.connection_profiles_file.is_empty()
             && Path::new(&config.connection_profiles_file).exists()
@@ -188,11 +239,22 @@ impl Config {
                 "admin and public listener ports must differ".into(),
             ));
         }
+        #[cfg(not(backend_role = "remote"))]
+        if self.video_reference_policy_v1 > 1 {
+            return Err(ConfigError::Invalid(
+                "video_reference_policy_v1 must be 0 or 1".into(),
+            ));
+        }
         if self.max_sessions == 0 {
             return Err(ConfigError::Invalid("max_sessions must be > 0".into()));
         }
-        if self.fps == 0 || self.fps > 60 {
-            return Err(ConfigError::Invalid("fps must be 1..=60".into()));
+        let max_fps = if cfg!(backend_role = "remote") {
+            60
+        } else {
+            144
+        };
+        if !(1..=max_fps).contains(&self.fps) {
+            return Err(ConfigError::Invalid(format!("fps must be 1..={max_fps}")));
         }
         if self.bitrate_bps < 200_000 || self.bitrate_bps > 100_000_000 {
             return Err(ConfigError::Invalid(
@@ -225,13 +287,52 @@ impl Config {
     }
 }
 
+pub(crate) fn replace_private_file(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let temporary = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&temporary)?;
+    let result = (|| {
+        file.write_all(contents)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temporary, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(temporary);
+    }
+    result
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
 
     #[test]
+    fn private_file_replacement_cleans_up_after_rename_failure() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&directory).unwrap();
+        let target = directory.join("existing");
+        std::fs::create_dir(&target).unwrap();
+        let original = target.join("settings");
+        replace_private_file(&original, b"original").unwrap();
+        assert!(replace_private_file(&target, b"invalid").is_err());
+        assert_eq!(std::fs::read(&original).unwrap(), b"original");
+        std::fs::remove_file(original).unwrap();
+        std::fs::remove_dir(target).unwrap();
+        std::fs::remove_dir(directory).unwrap();
+    }
+
+    #[test]
     fn access_key_file_accepts_six_characters_and_rejects_shorter_or_whitespace() {
-        let path = std::env::temp_dir().join(format!("access-key-test-{}", uuid::Uuid::new_v4()));
+        let path =
+            std::env::temp_dir().join(format!("example-product-key-{}", uuid::Uuid::new_v4()));
         let mut config = test_config();
         config.access_key_file = path.to_string_lossy().into_owned();
         std::fs::write(&path, "abc123\n").unwrap();
@@ -243,13 +344,52 @@ pub(crate) mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    #[cfg(not(backend_role = "remote"))]
+    #[test]
+    fn reference_policy_defaults_serialize_compatibly_and_invalid_values_reject() {
+        let config = test_config();
+        let mut value = serde_json::to_value(&config).unwrap();
+        assert!(value.get("video_reference_policy_v1").is_none());
+        assert_eq!(
+            serde_json::from_value::<Config>(value.clone())
+                .unwrap()
+                .video_reference_policy_v1,
+            0
+        );
+        for mode in [0, 1] {
+            value["video_reference_policy_v1"] = serde_json::json!(mode);
+            assert_eq!(
+                serde_json::from_value::<Config>(value.clone())
+                    .unwrap()
+                    .video_reference_policy_v1,
+                mode
+            );
+        }
+        for bad in [
+            serde_json::json!(2),
+            serde_json::json!(-1),
+            serde_json::json!(1.0),
+            serde_json::json!(true),
+            serde_json::json!("1"),
+            serde_json::Value::Null,
+        ] {
+            value["video_reference_policy_v1"] = bad;
+            assert!(serde_json::from_value::<Config>(value.clone()).is_err());
+        }
+    }
+
     pub(crate) fn test_config() -> Config {
         Config {
             connection_profiles_file: String::new(),
             targets: vec![],
             enable_drm: true,
             loopback_bind: "127.0.0.1:0".into(),
-            product_id: env!("PRODUCT_ID").into(),
+            product_id: if cfg!(backend_role = "host") {
+                "example-product"
+            } else {
+                env!("PRODUCT_ID")
+            }
+            .into(),
             public_origin: "https://127.0.0.1:30443".into(),
             bind: "127.0.0.1:30443".into(),
             certificate: "cert.pem".into(),
@@ -258,13 +398,92 @@ pub(crate) mod tests {
             default_display: None,
             fps: 20,
             bitrate_bps: 4_000_000,
+            #[cfg(not(backend_role = "remote"))]
+            video_reference_policy_v1: 0,
             max_sessions: 4,
         }
     }
 
     #[test]
+    fn component_defaults_and_wire_fields_are_not_interchangeable() {
+        let package = env!("CARGO_PKG_NAME");
+        let host = package == "webservice";
+        let desk = package == "desk-plugin";
+        let mut value = serde_json::to_value(test_config()).unwrap();
+        value.as_object_mut().unwrap().remove("max_sessions");
+        value.as_object_mut().unwrap().remove("loopback_bind");
+        let mut config: Config = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(config.max_sessions, if desk || host { 5 } else { 4 });
+        assert_eq!(
+            config.loopback_bind,
+            if desk {
+                "127.0.0.1:30445"
+            } else {
+                concat!("127.0.0.1:", env!("PRODUCT_LOOPBACK_PORT"))
+            }
+        );
+        config.loopback_bind = "127.0.0.1:0".into();
+        config.fps = 60;
+        assert!(config.validate().is_ok());
+        config.fps = 61;
+        assert_eq!(config.validate().is_ok(), desk || host);
+        value["video_reference_policy_v1"] = serde_json::json!(1);
+        assert_eq!(
+            serde_json::from_value::<Config>(value.clone()).is_ok(),
+            desk || host
+        );
+        value
+            .as_object_mut()
+            .unwrap()
+            .remove("video_reference_policy_v1");
+        value.as_object_mut().unwrap().remove("product_id");
+        assert_eq!(serde_json::from_value::<Config>(value).is_ok(), host);
+    }
+
+    #[test]
     fn valid_config_passes() {
         assert!(test_config().validate().is_ok());
+    }
+
+    #[cfg(backend_role = "host")]
+    #[test]
+    fn example_uses_compiled_product() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("configs/example.json");
+        let config = Config::load(&path).unwrap();
+        assert_eq!(config.product_id, env!("PRODUCT_ID"));
+    }
+
+    #[cfg(not(backend_role = "remote"))]
+    #[test]
+    fn high_refresh_rate_bounds() {
+        let mut config = test_config();
+        for fps in [1, 60, 120, 144] {
+            config.fps = fps;
+            assert!(config.validate().is_ok());
+        }
+        for fps in [0, 145, u32::MAX] {
+            config.fps = fps;
+            assert!(config.validate().is_err());
+        }
+    }
+
+    #[cfg(not(backend_role = "remote"))]
+    #[test]
+    fn desk_sessions_default_to_five_and_keep_explicit_limits() {
+        let mut value = serde_json::to_value(test_config()).unwrap();
+        assert_eq!(
+            serde_json::from_value::<Config>(value.clone())
+                .unwrap()
+                .max_sessions,
+            4
+        );
+        value.as_object_mut().unwrap().remove("max_sessions");
+        assert_eq!(
+            serde_json::from_value::<Config>(value)
+                .unwrap()
+                .max_sessions,
+            5
+        );
     }
 
     #[test]
@@ -283,7 +502,15 @@ pub(crate) mod tests {
     #[test]
     fn invalid_product_id_rejected() {
         let mut config = test_config();
-        for value in ["", "ExampleProduct", "1abc", "-abc", "a_b", &"a".repeat(33)] {
+        for value in [
+            "",
+            "Example-Product",
+            "ExampleProduct",
+            "1abc",
+            "-abc",
+            "a_b",
+            &"a".repeat(33),
+        ] {
             config.product_id = value.to_string();
             assert!(config.validate().is_err(), "accepted {value:?}");
         }
@@ -300,7 +527,7 @@ pub(crate) mod tests {
 
     #[test]
     fn unknown_fields_rejected_by_strict_parse() {
-        let raw = concat!(r#"{"product_id":""#, env!("PRODUCT_ID"), r#""}"#).as_bytes();
+        let raw = br#"{"product_id":"example-product"}"#;
         let value = crate::json::parse_json_strict(raw).unwrap();
         assert!(serde_json::from_value::<Config>(value).is_err());
     }
@@ -321,18 +548,20 @@ mod path_tests {
         let mut config = tests::test_config();
         config.certificate = "certs/local.crt".into();
         config.private_key = "/abs/local.key".into();
-        config.resolve_paths(Path::new("E:/example/web-service/configs/local.json"));
+        config.resolve_paths(Path::new(
+            "E:/Example-Product/web-service/configs/local.json",
+        ));
         // 用 `Path` 比较而不是字符串，避免 Windows 反斜杠与正斜杠混用导致误报。
         assert_eq!(
             Path::new(&config.certificate),
-            Path::new("E:/example/web-service/configs/certs/local.crt")
+            Path::new("E:/Example-Product/web-service/configs/certs/local.crt")
         );
         // 绝对路径保持不变（Windows 上 `/abs/local.key` 会带盘符，按绝对性判断）。
         assert!(Path::new(&config.private_key).is_absolute());
         assert!(config.private_key.ends_with("local.key"));
         assert_eq!(
             Path::new(&config.access_key_file),
-            Path::new("E:/example/web-service/configs/access.key")
+            Path::new("E:/Example-Product/web-service/configs/access.key")
         );
     }
 
