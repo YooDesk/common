@@ -9,7 +9,7 @@ assert(start>=0&&end>start);
 function fixture(support,search='?media_profile=dependency2'){
   const timers=[];let cleared=0;
   const scope=vm.createContext({window:support?{VideoDecoder:{isConfigSupported:support}}:{},
-    location:{search},URLSearchParams,
+    viewerQuery:new URLSearchParams(search),
     setTimeout(callback,delay){timers.push({callback,delay});return timers.length;},
     clearTimeout(){cleared++;}});
   vm.runInContext(source.slice(start,end),scope);

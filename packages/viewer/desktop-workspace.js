@@ -1,4 +1,4 @@
-import { $, capability, product, status, message, initAccess, toggleFullscreen } from './access.js';
+import { $, capability, connectorAccess, product, status, message, initAccess, toggleFullscreen } from './access.js';
 import { workspaceTabs } from './workspace.js';
 import './start.js';
 
@@ -42,7 +42,7 @@ function buildFrame(target, id) {
   tab.panel.allow = 'clipboard-read; clipboard-write; fullscreen';
   const url = new URL(`/${product}/webclient/${capability}/`, location.origin);
   url.searchParams.set('viewer', '1');
-  if (new URLSearchParams(location.search).get('gateway') === '1') url.searchParams.set('gateway', '1');
+  if (connectorAccess) url.searchParams.set('gateway', '1');
   url.searchParams.set('target', target.target_id);
   const resourceOwner = window[`${product}-resource-owner`];
   if (resourceOwner) url.searchParams.set('asset_owner', resourceOwner);

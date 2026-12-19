@@ -21,7 +21,8 @@ export function installShim(link, { global = globalThis } = {}) {
     );
   };
   const scopedFetch = function (input, init) {
-    if ((link.path === 'turn' || link.path === 'websocket') && global.location?.pathname === `${context.pathPrefix}rdp/` && !init &&
+    if ((link.path === 'turn' || link.path === 'websocket') && global.location?.pathname?.startsWith(context.pathPrefix) &&
+        /^(?:[1-9][0-9]{8}\/)?rdp\/$/.test(global.location.pathname.slice(context.pathPrefix.length)) && !init &&
         (typeof input === 'string' || (typeof global.URL === 'function' && input instanceof global.URL))) {
       const asset = new URL(input, context.origin);
       if (asset.origin === context.origin && !asset.username && !asset.password && !asset.search && !asset.hash &&

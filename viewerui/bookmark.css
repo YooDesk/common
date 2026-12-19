@@ -1,0 +1,69 @@
+:root {
+  color: #22314c;
+  background: #f5f7fb;
+  font-family: Inter, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  font-synthesis: none;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { background: #fff; border-bottom: 1px solid #e8edf5; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 864px;
+  margin: auto;
+  padding: 17px 24px;
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -.4px;
+}
+.brand img { width: 34px; height: 34px; flex: none; object-fit: contain; }
+main { max-width: 864px; margin: auto; padding: 52px 24px 40px; }
+.eyebrow { color: #526786; font-weight: 650; font-size: 13px; margin: 0 0 10px; }
+h1 { font-size: clamp(25px, 5vw, 34px); line-height: 1.3; margin: 0; }
+.code {
+  color: #1d4ed8;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.intro { color: #526786; line-height: 1.7; margin: 12px 0 28px; }
+.protocols { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
+.protocol {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 100%;
+  padding: 24px 20px;
+  color: #22314c;
+  background: #fff;
+  border: 1px solid #e0e7f2;
+  border-radius: 16px;
+  box-shadow: 0 4px 14px #233f7308;
+  text-decoration: none;
+}
+.protocol:hover { background: #f0f5ff; border-color: #a9c2fa; }
+.protocol:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.mark {
+  display: grid;
+  place-items: center;
+  min-width: 54px;
+  height: 44px;
+  background: #eaf1ff;
+  color: #1d4ed8;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 750;
+}
+.protocol[data-protocol="ssh"] .mark { background: #dcf7ef; color: #09694f; }
+.protocol[data-protocol="rdp"] .mark { background: #eee9ff; color: #6243b4; }
+.protocol[data-protocol="vnc"] .mark { background: #fff0da; color: #985208; }
+.label { display: block; font-weight: 700; }
+.detail { display: block; color: #526786; font-size: 13px; margin-top: 5px; line-height: 1.5; }
+.arrow { color: #1d4ed8; }
+footer { margin-top: 22px; color: #526786; font-size: 13px; line-height: 1.6; }
+@media (max-width: 570px) {
+  main { padding-top: 30px; }
+  .protocols { grid-template-columns: 1fr; }
+}

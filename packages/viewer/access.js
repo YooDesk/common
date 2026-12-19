@@ -9,7 +9,8 @@ export const product = document.documentElement.dataset.productId;
 export const capability = document.documentElement.dataset.capability;
 export const base = `/${product}/webclient/${capability}/api/v2/`;
 export const viewerQuery = new URLSearchParams(window[`${product}-viewer`]?.query ?? location.search);
-export const connectorAccess = viewerQuery.get('gateway') === '1';
+export const connectorAccess = viewerQuery.get('gateway') === '1' ||
+  /^\/[a-z][a-z0-9-]*\/webclient\/[1-9][0-9]{8}\/(?:rdp|ssh|vnc)\/$/.test(location.pathname);
 // 必须先安装传输，再执行访问密码/邀请认证；LAN 完全不加载网关资源。
 const transportReady = connectorAccess
   ? attachTransport()

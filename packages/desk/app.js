@@ -11,7 +11,8 @@
   document.title = productName;
   var base = '/' + productId + '/webclient';
   var api = base + '/desk/api/v2';
-  var connectorAccess = new URLSearchParams(window[`${productId}-viewer`]?.query ?? location.search).get('gateway') === '1';
+  var viewerQuery = new URLSearchParams(window[`${productId}-viewer`]?.query ?? location.search);
+  var connectorAccess = viewerQuery.get('gateway') === '1' || /^\/[a-z][a-z0-9-]*\/webclient\/[1-9][0-9]{8}\/desk\/$/.test(location.pathname);
   var viewerEntryFetch = window.fetch.bind(window);
   var viewerRecoveryTransport = null;
   var captureAllowed = !connectorAccess;
@@ -40,7 +41,8 @@
   // 只保留本页已验证的访问密码；不写入浏览器存储、URL 或诊断。
   var viewerRecoveryCredential = '';
   function refreshProofKey() {
-    var device = new URLSearchParams(location.search).get('device_id');
+    var bookmark = location.pathname.match(/\/webclient\/([1-9][0-9]{8})\/desk\/$/);
+    var device = bookmark ? bookmark[1] : new URLSearchParams(location.search).get('device_id');
     return connectorAccess && device ? productId + ':desk-refresh:' + device : null;
   }
   function clearRefreshProof() {
@@ -842,7 +844,7 @@
   }
   async function supportedDecoderFormats() {
     var support = window.VideoDecoder && window.VideoDecoder.isConfigSupported;
-    if (!support || ['dependency2', 'dependency2-expiry2000'].indexOf(new URLSearchParams(location.search).get('media_profile')) < 0) { return null; }
+    if (!support || ['dependency2', 'dependency2-expiry2000'].indexOf(viewerQuery.get('media_profile')) < 0) { return null; }
     var timer;
     try {
       return await Promise.race([
@@ -980,7 +982,7 @@
     var protocols = ['raccess.business.v2', 'raccess.ticket.' + ticket.ticket];
     syncMediaGeneration();
     if (!reliableOnly && !mediaDisabled && WebSocket.mediaAvailable === true) {
-      protocols.unshift(WebSocket.mediaVersion === 2 || ['dependency2', 'dependency2-expiry2000'].indexOf(new URLSearchParams(location.search).get('media_profile')) >= 0 ? 'raccess.media-ws.v2' : 'raccess.media-ws.v1');
+      protocols.unshift(WebSocket.mediaVersion === 2 || ['dependency2', 'dependency2-expiry2000'].indexOf(viewerQuery.get('media_profile')) >= 0 ? 'raccess.media-ws.v2' : 'raccess.media-ws.v1');
       if (protocols[0] === 'raccess.media-ws.v2' && WebSocket.mediaResetFence === 1) {
         protocols.push('raccess.media-reset-fence.v1');
       }

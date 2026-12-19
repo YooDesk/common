@@ -121,7 +121,7 @@ function mediaFixture() {
     close(){this.readyState=3;this.onclose?.();}
     discardMedia(){this.discarded=true;}
   }
-  Object.assign(f.context,{WebSocket:Socket,URL,URLSearchParams,location:{origin:'https://device.example'},
+  Object.assign(f.context,{WebSocket:Socket,URL,URLSearchParams,viewerQuery:new URLSearchParams(),location:{origin:'https://device.example'},
     resetDecoder(){reset++;},refreshVideo(){refresh++;},clipboard:{start(){}},chat:{start(){}},
     request:async(method,url)=>{f.requests.push({method,url});return {ticket:'ticket-'+f.requests.length};}});
   f.state.sessionId='business-stays';
@@ -155,7 +155,7 @@ test('failed initial media negotiation falls back once without recreating the bu
 
 for(const profile of ['dependency2','dependency2-expiry2000'])test(`explicit ${profile} requests only v2 and falls back to reliable video in the same business session`,async()=>{
   const f=mediaFixture(),abort=new AbortController();
-  f.context.location.search='?media_profile='+profile;
+  f.context.viewerQuery.set('media_profile',profile);
   const opening=f.context.openStream('/stream',0,abort.signal);
   await new Promise(setImmediate);
   assert(f.sockets[0].protocols.includes('raccess.media-ws.v2'));

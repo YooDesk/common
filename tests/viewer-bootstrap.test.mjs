@@ -22,7 +22,7 @@ for (const rejected of [false, true]) {
     });
     const stopped = new Error('isolated clone failure');
     const keepalives = [];
-    replace('location', { origin: 'https://edge.example', search: '?transport=turn' });
+    replace('location', new URL('https://edge.example/fixture/webclient/648503340/desk/?transport=turn'));
     replace('addEventListener', () => {});
     replace('removeEventListener', () => {});
     replace('setInterval', (callback, milliseconds) => {

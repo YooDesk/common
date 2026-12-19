@@ -9,12 +9,13 @@ export function deskPolicy(session, watermark) {
 
 // Retain only the authorized device selector so a top-level reload can obtain
 // fresh page authority instead of reusing a released page generation.
-export function rememberViewerDevice(productID, deviceID, context = window) {
+export function rememberViewerDevice(productID, deviceCode, context = window) {
   const prefix = `/${productID}/webclient/`;
-  if (context.parent !== context || typeof deviceID !== 'string' || !deviceID ||
+  if (context.parent !== context || typeof deviceCode !== 'string' || !/^[1-9][0-9]{8}$/.test(deviceCode) ||
       !context.location.pathname.startsWith(prefix) ||
-      !['desk/', 'vnc/', 'ssh/', 'rdp/'].includes(context.location.pathname.slice(prefix.length))) return;
-  const entry = new URL(context.location.href);
-  entry.searchParams.set('device_id', deviceID);
-  context.history.replaceState(context.history.state, '', entry.pathname + entry.search + entry.hash);
+      !/^(?:[1-9][0-9]{8}\/)?(?:desk|vnc|ssh|rdp)\/$/.test(context.location.pathname.slice(prefix.length))) return;
+  const protocol = context.location.pathname.split('/').at(-2);
+  const path = `${prefix}${deviceCode}/${protocol}/`;
+  if (context.location.pathname !== path || context.location.search || context.location.hash)
+    context.history.replaceState(context.history.state, '', path);
 }

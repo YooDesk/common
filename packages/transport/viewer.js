@@ -43,7 +43,7 @@ export async function attachViewer(productID) {
 }
 
 async function refreshDeskEntry(scope, signal) {
-  const entry = new URL(location.pathname, location.origin);
+  const entry = new URL(scope.entryPath, location.origin);
   entry.searchParams.set('device_id', scope.deviceID);
   if (scope.path) entry.searchParams.set('transport', scope.path);
   const timeout = AbortSignal.timeout(8000);
@@ -102,7 +102,8 @@ async function connectDeskEntry(productID) {
 export async function connectViewer(productID, recovery) {
   if (!/^[a-z][a-z0-9-]{0,31}$/.test(productID)) throw new TypeError('invalid product');
   const origin = location.origin;
-  const defaults=viewerDefaults(productID, location.search, location.pathname);
+  const entryPath = recovery?.entryPath ?? location.pathname.replace(/\/webclient\/[1-9][0-9]{8}\//, '/webclient/');
+  const defaults = recovery?.defaults ?? viewerDefaults(productID, location.search, entryPath);
   const {carrierLanes, mediaRecoveryProfile, requestedPath} = recovery?.legacyTransport?
     {...defaults,carrierLanes:false,requestedPath:'resume'}:defaults;
   const selectedMediaProfile = mediaProfile(mediaRecoveryProfile);
@@ -138,6 +139,7 @@ export async function connectViewer(productID, recovery) {
   let authorized, context, common, intranet;
   const probeEvents = [];
   const deskScope = () => ({
+    entryPath, defaults,
     deviceID: authorized.device_id, capability: authorized.capability,
     targetID: authorized.target_id, path: requestedPath, nativeFetch, NativeWebSocket,
     ...(recovery?.legacyTransport ? {legacyTransport:true} : {}),
@@ -406,7 +408,7 @@ export async function connectViewer(productID, recovery) {
     maintain(link.signalControl, authorized);
     // Keep a non-secret device selector in the navigation entry. Reload must create
     // a fresh resource authorization instead of racing the old generation's release.
-    if (!intranet) rememberViewerDevice(productID, authorized.device_id);
+    if (!intranet) rememberViewerDevice(productID, created.device_code);
 
     let pairPath = link.path;
     let pair = await link.selectedPair();
