@@ -44,6 +44,14 @@ test('LAN upload preserves raw bytes, credentials, request binding and response 
   assert.equal(fetched.length, 0);
 });
 
+test('unauthorized binary uploads and file commands never enter the transport', async () => {
+  const {context, sent, fetched} = fixture(true);
+  context.state.filesAllowed = false;
+  await assert.rejects(context.rawRequest('POST', '/desk/api/endpoint/', Uint8Array.of(1), undefined, 'request-1', 'instance-1', false, 7));
+  await assert.rejects(context.rawRequest('POST', '/desk/api/endpoint/', {action: 'files.download'}));
+  assert.equal(sent.length + fetched.length, 0);
+});
+
 test('Connector upload stays on the SDK fetch path', async () => {
   const {context, sent, fetched} = fixture(true);
   assert.equal((await context.rawRequest('POST', '/desk/api/endpoint/', Uint8Array.of(1), undefined, 'request-1', 'instance-1', false, 7)).offset, 4);

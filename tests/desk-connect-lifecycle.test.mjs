@@ -12,7 +12,7 @@ function fixture(){
   let serial=0;
   const context=vm.createContext({productId:'fixture-brand',state,api:'/desk',window:new EventTarget(),navigator:{onLine:true},AbortController,AbortSignal,DOMException,Promise,performance,
     connectorAccess:false, document:{documentElement:{dataset:{}}},location:{pathname:'/desk/',href:'https://device.example/desk/',reload(){reloads++;}},
-    viewerRecoveryTransport:null, viewerRecoveryCredential:'',
+    viewerRecoveryTransport:null, viewerRecoveryCredential:'', intranetSession:false,
     viewerEntryFetch:async()=>({ok:true,headers:{get:()=> 'text/html'}}),
     sessionStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
     setTimeout:(callback,delay)=>{callbacks.push(callback);timers.push(delay);return timers.length;},clearTimeout(){},setStatus(){},say(){},el:()=>({value:'0'}),updateReadonlyControl(){},
@@ -27,6 +27,25 @@ function fixture(){
   context.openEvents=async()=>{};context.waitForStream=async()=>{state.stream={readyState:1};};context.connectionWanted=true;
   return {context,state,requests,release,posted,timers,callbacks,storage,reloads:()=>reloads,openEvents};
 }
+
+test('incompatible recording component closes the attached intranet transport without recovery', async()=>{
+  const {context,timers}=fixture();
+  let closes=0,uninstall;
+  context.connectorAccess=true;
+  context.document.readyState='complete';
+  context.document.getElementById=()=>({dataset:{}});
+  context.window['fixture-brand-transport-ready']=Promise.resolve({
+    async close(options){closes++;uninstall=options.uninstall;throw new Error('close failed');},
+    reconnect(){assert.fail('unexpected recovery');},
+  });
+  vm.runInContext(source.slice(source.indexOf('  async function initializeViewer('),source.indexOf('  var transportReady =')),context);
+  await assert.rejects(context.initializeViewer({intranet:{}}),/请更新受控端录屏组件/);
+  context.recoverViewerTransport();
+  assert.equal(closes,1);
+  assert.equal(uninstall,false);
+  assert.equal(context.viewerRecoveryTransport,null);
+  assert.deepEqual(timers,[]);
+});
 
 test('Desk heartbeat uses authenticated events while the video writer is busy',()=>{
   const {context,state}=fixture();
@@ -64,6 +83,33 @@ test('events setup waits for open and cancellation closes only its socket',async
   const canceled=f.openEvents('/events',0,nextAbort.signal);
   await new Promise(setImmediate);nextAbort.abort();
   await assert.rejects(canceled,{name:'AbortError'});assert.equal(sockets[1].closed,true);
+});
+
+test('an idle close stops the viewer even when the stream closes before events', async () => {
+  for (const streamFirst of [false, true]) {
+    const {context, state, openEvents} = fixture();
+    let cleared = 0, closed = 0, stopped = 0;
+    Object.assign(context, {
+      URL, location: {origin: 'https://device.example'}, connectorAccess: true, intranetSession: true,
+      WebSocket: class {close() {}}, clearRefreshProof() {}, stopAccessRenewal() {stopped++;},
+      canvas: {width: 20, height: 10}, ctx: {clearRect() {cleared++;}},
+      stopConnection() {context.connectionWanted = false; return Promise.resolve();},
+      viewerRecoveryTransport: {close(options) {assert.equal(options.uninstall, false); closed++;}},
+    });
+    if (streamFirst) {
+      context.request = async () => { throw Object.assign(new Error('input_idle_timeout'), {status: 403}); };
+      await context.runConnection();
+    } else {
+      const opening = openEvents('/events', 0, new AbortController().signal);
+      await new Promise(setImmediate);
+      state.events.onopen();
+      await opening;
+      state.events.onmessage({data: JSON.stringify({type: 'session.closed', payload: {reason: 'input_idle_timeout'}})});
+    }
+    await new Promise(setImmediate);
+    assert.equal(context.connectionWanted, false);
+    assert.deepEqual([cleared, closed, stopped], [1, 1, 1]);
+  }
 });
 
 function mediaFixture() {
@@ -162,6 +208,16 @@ test('an unexpected restart during setup retains its delay after cleanup',async(
   f.release();
   await old;
   assert.equal(f.timers.at(-1),500);
+});
+
+test('a closed intranet transport cannot restart as an ordinary guest',()=>{
+  const f=fixture();
+  f.context.connectorAccess=true;
+  f.context.intranetSession=true;
+  f.context.recoverViewerTransport();
+  assert.equal(f.context.connectionWanted,false);
+  assert.deepEqual(f.timers,[]);
+  assert.equal(f.reloads(),0);
 });
 
 test('a closed Repeater transport reopens the viewer entry instead of retrying its stale session',async()=>{

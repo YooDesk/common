@@ -1,6 +1,6 @@
 import { waitOrAbort } from './drain-poller.js';
 import { mediaProfile } from './media-profile.js';
-import { rememberViewerDevice } from './viewer-entry.js';
+import { deskPolicy, rememberViewerDevice } from './viewer-entry.js';
 import { viewerDefaults } from './viewer-defaults.js';
 import {connectFastLaneSession} from './fast-lane-session.js';
 import { connectPreferredControl } from './preferred-control.js';
@@ -135,7 +135,7 @@ export async function connectViewer(productID, recovery) {
     'X-CSRF-Token': bootstrap.csrf_token,
     [`X-${productID}-Viewer-Page`]: bootstrap.page_id,
   };
-  let authorized, context, common;
+  let authorized, context, common, intranet;
   const probeEvents = [];
   const deskScope = () => ({
     deviceID: authorized.device_id, capability: authorized.capability,
@@ -227,11 +227,14 @@ export async function connectViewer(productID, recovery) {
     // 业务创建可能在准入队列中等待；页面已有自己的授权，必须从取得证明时续租。
     const created = await read({
       method: 'POST',
-      headers: pageHeaders,
+      headers: globalThis.document?.documentElement?.dataset?.intranetDesk === '1'
+        ? { ...pageHeaders, 'X-Intranet-Desk': '1' } : pageHeaders,
       signal: AbortSignal.any([abort.signal, selectionSignal]),
     });
     if (closed) throw abort.signal.reason;
     authorized = created.session;
+    intranet = deskPolicy(authorized, created.watermark);
+    if (intranet && !location.pathname.endsWith('/desk/')) throw new Error('Desktop entry required');
     if (recovery && (authorized.device_id !== recovery.deviceID ||
         authorized.capability !== recovery.capability || authorized.target_id !== recovery.targetID)) {
       throw new Error('viewer recovery scope changed');
@@ -403,11 +406,12 @@ export async function connectViewer(productID, recovery) {
     maintain(link.signalControl, authorized);
     // Keep a non-secret device selector in the navigation entry. Reload must create
     // a fresh resource authorization instead of racing the old generation's release.
-    rememberViewerDevice(productID, authorized.device_id);
+    if (!intranet) rememberViewerDevice(productID, authorized.device_id);
 
     let pairPath = link.path;
     let pair = await link.selectedPair();
     const state = Object.freeze({
+      intranet,
       get path() { return link.path; },
       get pair() { return pairPath === link.path ? pair : null; },
       get attempts() { return link.attempts.map((x) => ({ ...x })); },
@@ -436,6 +440,7 @@ export async function connectViewer(productID, recovery) {
       // Only the top-level Desk owns this grant. Re-enter the normal device
       // launch route after a connector restart; never reuse the old grant.
       async reconnect(signal) {
+        if (intranet) throw new Error('A new desktop invitation is required');
         if (window.parent !== window || !location.pathname.endsWith('/desk/'))
           throw new Error('viewer recovery requires the standalone Desk entry');
         const scope = deskScope();
@@ -482,11 +487,11 @@ export async function connectViewer(productID, recovery) {
     };
   } catch (error) {
     let failure=error;
-    if(fastLanes && error instanceof ConnectivityError && error.message==='negotiated path unavailable'){
+    if(!intranet && fastLanes && error instanceof ConnectivityError && error.message==='negotiated path unavailable'){
       failure=new NegotiationInterrupted('switchable carrier unsupported');
       failure.deskScope={...deskScope(),path:'resume',legacyTransport:true};
     }
-    if (authorized && error instanceof NegotiationInterrupted) error.deskScope = deskScope();
+    if (authorized && !intranet && error instanceof NegotiationInterrupted) error.deskScope = deskScope();
     removeEventListener('pagehide', leaving);
     await close().catch(() => {});
     throw failure;

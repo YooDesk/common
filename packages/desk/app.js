@@ -14,6 +14,29 @@
   var connectorAccess = new URLSearchParams(window[`${productId}-viewer`]?.query ?? location.search).get('gateway') === '1';
   var viewerEntryFetch = window.fetch.bind(window);
   var viewerRecoveryTransport = null;
+  var captureAllowed = !connectorAccess;
+  var intranetSession = false;
+  document.documentElement.dataset.intranetDesk = '1';
+  function installWatermark(info) {
+    var mark = document.createElement('div');
+    mark.className = 'intranet-watermark';
+    mark.setAttribute('aria-hidden', 'true');
+    var viewer = [info.actor, info.viewer_ip].filter(Boolean).join(' · ');
+    var device = [info.device, info.device_ip].filter(Boolean).join(' · ');
+    function render() {
+      mark.textContent = [viewer, device, new Date().toLocaleString()].filter(Boolean).join('\n');
+    }
+    render();
+    document.getElementById('stage').parentElement.appendChild(mark);
+    var timer = setInterval(render, 1000);
+    window.addEventListener('pagehide', function () { clearInterval(timer); }, {once: true});
+  }
+  function setCaptureAllowed(allowed) {
+    captureAllowed = allowed;
+    document.documentElement.dataset.deskCapture = allowed ? 'allowed' : 'denied';
+    document.getElementById('screenshot').hidden = !allowed;
+  }
+  setCaptureAllowed(captureAllowed);
   // 只保留本页已验证的访问密码；不写入浏览器存储、URL 或诊断。
   var viewerRecoveryCredential = '';
   function refreshProofKey() {
@@ -38,13 +61,32 @@
     if (!Number.isFinite(expires) || expires <= Date.now()) { return; }
     try { var key = refreshProofKey(); if (key) { sessionStorage.setItem(key, JSON.stringify({proof: info.refresh_proof, expires: expires})); } } catch {}
   }
+  async function initializeViewer(state) {
+    intranetSession = !!state.intranet;
+    var transport = await window[`${productId}-transport-ready`];
+    try {
+      if (intranetSession) {
+        var record = document.getElementById('record');
+        if (record?.dataset.capturePolicy !== '1' && document.readyState !== 'complete') {
+          await new Promise(function (resolve) { window.addEventListener('load', resolve, {once: true}); });
+        }
+        if (record?.dataset.capturePolicy !== '1') {
+          throw new Error('请更新受控端录屏组件后重新发起远控');
+        }
+        installWatermark(state.intranet.watermark);
+      }
+      setCaptureAllowed(state.intranet === null || state.intranet?.capture === true);
+    } catch (error) {
+      if (intranetSession) {
+        try { await transport.close({uninstall: false}); } catch {}
+      }
+      throw error;
+    }
+    if (typeof transport?.reconnect === 'function') { viewerRecoveryTransport = transport; }
+    return state;
+  }
   var transportReady = connectorAccess ? import('/' + productId + '/transport/viewer.js').then(function (module) {
-    return module.attachViewer(productId).then(function (state) {
-      return Promise.resolve(window[`${productId}-transport-ready`]).then(function (transport) {
-        if (typeof transport?.reconnect === 'function') { viewerRecoveryTransport = transport; }
-        return state;
-      });
-    });
+    return module.attachViewer(productId).then(initializeViewer);
   }) : Promise.resolve();
   transportReady.catch(function (error) {
     // SDK 初次协商失败后，这个 Promise 不会恢复；同页重试只能再次得到原错误。
@@ -407,6 +449,7 @@
     var init = { method: method, headers: headers(), credentials: 'same-origin' };
     // Local SDK routing hint; fetch ignores it and it adds no wire header or permission.
     if (uploadId !== undefined || (body && typeof body.action === 'string' && body.action.indexOf('files.') === 0)) {
+      if (state.filesAllowed === false) return Promise.reject(new Error('当前会话未授权文件传输'));
       init.raccessLane = 'bulk';
     }
     if (binaryResponse) { init.headers.Accept = 'application/octet-stream'; }
@@ -516,7 +559,7 @@
     var __diag = window[productId + '-desk-diagnostics'] ||= {};
     __diag.capabilities = caps;
     __diag.mediaReopenSupported = state.mediaReopenSupported;
-    extensions.applyCapabilities(caps);
+    extensions.applyCapabilities(state.filesAllowed === false ? { ...caps, file_transfer: false } : caps);
     el('chat').hidden = !caps.chat;
     updateReadonlyControl();
     var platform = data.platform || {};
@@ -592,6 +635,11 @@
 
   function recoverViewerTransport() {
     if (!connectorAccess || transportRecoveryPending) { return; }
+    if (intranetSession) {
+      connectionWanted = false;
+      setStatus('请从管理页重新发起远控', 'failed');
+      return;
+    }
     var attempts;
     try {
       attempts = Number(sessionStorage.getItem(transportRecoveryKey) || '0');
@@ -691,6 +739,24 @@
     if (!connectionWanted || connectionAttempt || !navigator.onLine || transportRecoveryPending) { return; }
     reconnectTimer = setTimeout(runConnection, delay);
   }
+  function endIdleSession() {
+    clearRefreshProof();
+    stopAccessRenewal();
+    var cleanup = stopConnection();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setStatus('空闲超时，已断开', 'closed');
+    if (connectorAccess) {
+      say(intranetSession ? '长时间未操作键鼠，请从管理页重新发起远控。' : '长时间未操作键鼠，请重新连接。', true);
+      void cleanup.then(function () { return viewerRecoveryTransport?.close({uninstall: false}); }).catch(function () {});
+    } else {
+      void cleanup.then(function () { return request('POST', access + '/logout/'); }).catch(function () {}).finally(function () {
+        state.csrf = '';
+        state.accessInstance = '';
+        el('login-error').textContent = '长时间未操作键鼠，请重新登录。';
+        showLogin(true);
+      });
+    }
+  }
   function restartConnection(unexpected, reason) {
     if (!connectionWanted) { return; }
     if (connectorAccess && document.documentElement.dataset.transportState === 'closed') {
@@ -741,6 +807,10 @@
       message.textContent = '';
     } catch (error) {
       if (generation === connectionGeneration && connectionWanted) {
+        if (error.status === 403 && error.message === 'input_idle_timeout') {
+          endIdleSession();
+          return;
+        }
         if (error.status === 403) {
           connectionWanted = false;
           setStatus('访问被拒绝', 'failed');
@@ -882,6 +952,10 @@
       var data;
       try { data = JSON.parse(event.data); } catch { return; }
       if (data.type === 'pong') { observePong(data); return; }
+      if (data.type === 'session.closed' && data.payload?.reason === 'input_idle_timeout') {
+        endIdleSession();
+        return;
+      }
       if (data.type === 'session.closed' || (data.type === 'session.state' && ['closed', 'failed'].includes((data.payload || {}).state))) { restartConnection(true, 'session_closed'); }
     };
     await waitForSocket(socket, 'events', generation, signal,
@@ -1622,7 +1696,7 @@
           ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
           if (!state.hasVideoFrame) { focusDeskKeyboard(); }
           state.hasVideoFrame = true;
-          el('screenshot').disabled = false;
+          el('screenshot').disabled = !captureAllowed;
           if (state.videoRecovering) { state.videoRecovering = false; say('画面已恢复'); }
           if (stream && stream.readyState === WebSocket.OPEN) {
             stream.send(JSON.stringify({type: 'video_received', pts: pts}));
@@ -1888,6 +1962,7 @@
   el('display').addEventListener('change', function () { restartConnection(false, 'display_changed'); });
   // 只保存当前浏览器画布；只看模式也可用，图片不经过服务器。
   el('screenshot').addEventListener('click', function () {
+    if (!captureAllowed) return;
     if (!state.hasVideoFrame || !state.sessionId) { say('尚未收到桌面画面，暂时无法截图', true); return; }
     try {
       canvas.toBlob(function (blob) {
@@ -2379,6 +2454,7 @@
     if (!info.accessInstance) { throw new Error('服务器缺少访问会话实例标识，请更新服务端'); }
     state.accessInstance = info.accessInstance;
     state.controlAllowed = (info.scopes || []).includes('input.pointer') && (info.scopes || []).includes('input.keyboard');
+    state.filesAllowed = (info.scopes || []).includes('files.read') && (info.scopes || []).includes('files.write');
     showLogin(false);
     connectionWanted = true;
     stopAccessRenewal();
@@ -2396,6 +2472,7 @@
     state.readonly = el('mode').value === 'view' || !canInput;
     ['audio', 'privacy', 'files', 'chat'].forEach(function (id) { el(id).disabled = !state.sessionId || state.readonly || state.modePending; });
     extensions.updateAvailability();
+    if (state.filesAllowed === false) { el('files').disabled = true; el('file-panel').hidden = true; }
     if (state.readonly) { clipboard.stop(); chat.stop(); el('file-panel').hidden = true; el('chat-panel').hidden = true; }
     document.body.classList.toggle('view-only', state.readonly);
     if (window[productId + '-desk-diagnostics']) { window[productId + '-desk-diagnostics'].readOnly = state.readonly; }

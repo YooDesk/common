@@ -8,7 +8,9 @@ export function installRecording(button) {
     const node = document.getElementById('message');
     if (node) node.textContent = text;
   };
+  const permitted = () => document.documentElement.dataset.deskCapture !== 'denied';
   const ready = () =>
+    permitted() &&
     status?.dataset.state === 'active' &&
     !document.body.classList.contains('login-required') &&
     source()?.width > 0 &&
@@ -47,6 +49,7 @@ export function installRecording(button) {
     return detail.available;
   };
   settingsButton.onclick = () => {
+    if (!permitted()) return;
     const dialog = document.createElement('dialog');
     dialog.id = 'record-settings-dialog';
     dialog.innerHTML =
@@ -73,6 +76,7 @@ export function installRecording(button) {
     dialog.showModal();
   };
   function paintButton() {
+    button.hidden = settingsButton.hidden = !permitted();
     settingsButton.disabled = choosing || !!session;
     button.disabled = choosing || !!session?.stopping || (!session && (!supported || !ready()));
     button.dataset.recording = session
@@ -293,7 +297,7 @@ export function installRecording(button) {
     }
   };
   const changed = () => {
-    if (document.body.classList.contains('login-required')) void stop();
+    if (!permitted() || document.body.classList.contains('login-required')) void stop();
     else if (session && !session.stopping) {
       if (!ready() && session.recorder.state === 'recording') {
         session.recorder.requestData();
@@ -305,6 +309,10 @@ export function installRecording(button) {
   new MutationObserver(changed).observe(status, {
     attributes: true,
     attributeFilter: ['data-state'],
+  });
+  new MutationObserver(changed).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-desk-capture'],
   });
   new MutationObserver(changed).observe(document.body, {
     attributes: true,
@@ -318,6 +326,7 @@ export function installRecording(button) {
     }
   });
   paintButton();
+  button.dataset.capturePolicy = '1';
   void refreshRecovery();
 }
 

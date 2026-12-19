@@ -1,7 +1,17 @@
 import { productID as defaultProductID } from './product-id.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rememberViewerDevice} from '../packages/transport/viewer-entry.js';
+import {deskPolicy, rememberViewerDevice} from '../packages/transport/viewer-entry.js';
+
+test('desktop capture follows only the authorized target', () => {
+  const watermark = {actor: 'Operator', device: 'Desk', device_ip: '', viewer_ip: ''};
+  const policy = target_id => deskPolicy({capability: 'webservice', target_id}, watermark);
+  assert.throws(() => deskPolicy({capability: 'webservice', target_id: 'intranet-desk'}));
+  assert.equal(policy('local'), null);
+  assert.equal(policy('intranet-desk').capture, false);
+  assert.equal(policy('intranet-desk-capture').capture, true);
+  assert.throws(() => policy('intranet-desk?capture=true'));
+});
 
 function page(path) {
   const calls = [];
