@@ -55,12 +55,20 @@ try {
   await auth.getByLabel('密码',{exact:true}).fill(config.password);
   await auth.getByRole('button',{name:'邮箱登录',exact:true}).click();
   await auth.waitForURL(`**/${productID}/account/`);
-  await page.locator('#account-name').click();
   phase = 'connector_consent';
-  await page.locator('#authorization-link').waitFor();
-  await auth.goto(await page.locator('#authorization-link').getAttribute('href'));
-  await auth.locator('form button[type=submit]').click();
-  await auth.waitForURL(`**/${productID}/account/`);
+  const [consent] = await Promise.all([
+    context.waitForEvent('page', {timeout: 15000}),
+    page.locator('#account-name').click(),
+  ]);
+  const link = page.locator('#authorization-link');
+  await link.waitFor();
+  await consent.waitForURL(await link.getAttribute('href'), {timeout: 15000});
+  phase = 'connector_consent_approve';
+  await consent.locator('form button[type=submit]').click();
+  phase = 'connector_consent_return';
+  await consent.waitForURL(`**/${productID}/account/`, {timeout: 15000});
+  await consent.close();
+  await page.bringToFront();
   phase = 'connector_directory';
   await page.waitForFunction(() => document.querySelector('#account-name').title.includes('点击退出登录'));
   if (!(await status()).has_account) throw new Error('missing account');
@@ -81,8 +89,10 @@ try {
   await page.locator('#remark-dialog').waitFor({ state: 'hidden' });
   phase = 'manage_connector_remark_observe';
   await managed.getByText('Connector test remark').waitFor();
-  page.once('dialog', dialog => dialog.accept());
-  await managed.getByRole('button', {name:'删除设备'}).click();
+  phase = 'manage_connector_delete';
+  const confirmation = page.waitForEvent('dialog').then(dialog => dialog.accept());
+  await Promise.all([confirmation, managed.getByRole('button', {name:'删除设备'}).click()]);
+  phase = 'manage_connector_delete_observe';
   await managed.waitFor({state:'detached'});
   phase = 'download_navigation';
   await auth.goto(config.origin + `/${productID}/account/`);
@@ -440,7 +450,11 @@ try {
   await auth.waitForURL(`**/${productID}/account/`);
   if (diagnostics.snapshot().pageErrors || diagnostics.snapshot().localErrors) throw new Error('unexpected local errors');
   console.log(JSON.stringify({phase:'complete',passed:true}));
-} catch {
+} catch (error) {
+  if (phase === 'manage_connector_delete') {
+    const reason = ['intercepts pointer events','not enabled','not stable','not visible','detached','strict mode violation','waiting for scheduled navigations','dialog'].find(text => error.message.includes(text));
+    phase += '_' + (reason?.replaceAll(' ', '_') || error.name);
+  }
   console.log(JSON.stringify({phase,passed:false,error:'connector_account_validation_failed_'+networkFailure,...diagnostics.snapshot()}));
   process.exitCode = 1;
 } finally {

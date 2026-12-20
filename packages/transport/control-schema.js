@@ -1356,7 +1356,11 @@ var require_control_schema = __commonJS({
       return errors === 0;
     }
     validate59.evaluated = { props: true, dynamicProps: false, dynamicItems: false };
-    var pattern5 = new RegExp('^[a-z][a-z0-9.-]{0,63}$', 'u');
+    var pattern5 = new RegExp('^[0-9]{1,9}[.][0-9]{1,9}[.][0-9]{1,9}$', 'u');
+    var pattern6 = new RegExp('^[0-9A-F]{2}(:[0-9A-F]{2}){5}$', 'u');
+    var pattern7 = new RegExp('^[^\\x00-\\x1f\\x7f]+$', 'u');
+    var pattern8 = new RegExp('^(?:[0-9.]{7,15}|[0-9a-f]*:[0-9a-f:]+)$', 'u');
+    var pattern9 = new RegExp('^[a-z][a-z0-9.-]{0,63}$', 'u');
     function validate63(
       data,
       {
@@ -1425,7 +1429,7 @@ var require_control_schema = __commonJS({
                 const _errs2 = errors;
                 if (errors === _errs2) {
                   if (typeof data0 === 'string') {
-                    if (!pattern5.test(data0)) {
+                    if (!pattern9.test(data0)) {
                       validate63.errors = [
                         {
                           instancePath: instancePath + '/id',
@@ -1659,7 +1663,14 @@ var require_control_schema = __commonJS({
           } else {
             const _errs1 = errors;
             for (const key0 in data) {
-              if (!(key0 === 'local_ip' || key0 === 'revision' || key0 === 'items')) {
+              if (!(
+                key0 === 'host_version' ||
+                key0 === 'mac_address' ||
+                key0 === 'system_user' ||
+                key0 === 'local_ip' ||
+                key0 === 'revision' ||
+                key0 === 'items'
+              )) {
                 validate62.errors = [
                   {
                     instancePath,
@@ -1674,41 +1685,28 @@ var require_control_schema = __commonJS({
               }
             }
             if (_errs1 === errors) {
-              if (data.local_ip !== void 0) {
-                let data0 = data.local_ip;
+              if (data.host_version !== void 0) {
+                let data0 = data.host_version;
                 const _errs2 = errors;
                 if (errors === _errs2) {
                   if (typeof data0 === 'string') {
-                    if (func1(data0) > 15) {
+                    if (!pattern5.test(data0)) {
                       validate62.errors = [
                         {
-                          instancePath: instancePath + '/local_ip',
-                          schemaPath: '#/properties/local_ip/maxLength',
-                          keyword: 'maxLength',
-                          params: { limit: 15 },
-                          message: 'must NOT have more than 15 characters',
+                          instancePath: instancePath + '/host_version',
+                          schemaPath: '#/properties/host_version/pattern',
+                          keyword: 'pattern',
+                          params: { pattern: '^[0-9]{1,9}[.][0-9]{1,9}[.][0-9]{1,9}$' },
+                          message: 'must match pattern "^[0-9]{1,9}[.][0-9]{1,9}[.][0-9]{1,9}$"',
                         },
                       ];
                       return false;
-                    } else {
-                      if (func1(data0) < 7) {
-                        validate62.errors = [
-                          {
-                            instancePath: instancePath + '/local_ip',
-                            schemaPath: '#/properties/local_ip/minLength',
-                            keyword: 'minLength',
-                            params: { limit: 7 },
-                            message: 'must NOT have fewer than 7 characters',
-                          },
-                        ];
-                        return false;
-                      }
                     }
                   } else {
                     validate62.errors = [
                       {
-                        instancePath: instancePath + '/local_ip',
-                        schemaPath: '#/properties/local_ip/type',
+                        instancePath: instancePath + '/host_version',
+                        schemaPath: '#/properties/host_version/type',
                         keyword: 'type',
                         params: { type: 'string' },
                         message: 'must be string',
@@ -1722,41 +1720,28 @@ var require_control_schema = __commonJS({
                 var valid0 = true;
               }
               if (valid0) {
-                if (data.revision !== void 0) {
-                  let data1 = data.revision;
+                if (data.mac_address !== void 0) {
+                  let data1 = data.mac_address;
                   const _errs4 = errors;
                   if (errors === _errs4) {
                     if (typeof data1 === 'string') {
-                      if (func1(data1) > 128) {
+                      if (!pattern6.test(data1)) {
                         validate62.errors = [
                           {
-                            instancePath: instancePath + '/revision',
-                            schemaPath: '#/properties/revision/maxLength',
-                            keyword: 'maxLength',
-                            params: { limit: 128 },
-                            message: 'must NOT have more than 128 characters',
+                            instancePath: instancePath + '/mac_address',
+                            schemaPath: '#/properties/mac_address/pattern',
+                            keyword: 'pattern',
+                            params: { pattern: '^[0-9A-F]{2}(:[0-9A-F]{2}){5}$' },
+                            message: 'must match pattern "^[0-9A-F]{2}(:[0-9A-F]{2}){5}$"',
                           },
                         ];
                         return false;
-                      } else {
-                        if (func1(data1) < 1) {
-                          validate62.errors = [
-                            {
-                              instancePath: instancePath + '/revision',
-                              schemaPath: '#/properties/revision/minLength',
-                              keyword: 'minLength',
-                              params: { limit: 1 },
-                              message: 'must NOT have fewer than 1 characters',
-                            },
-                          ];
-                          return false;
-                        }
                       }
                     } else {
                       validate62.errors = [
                         {
-                          instancePath: instancePath + '/revision',
-                          schemaPath: '#/properties/revision/type',
+                          instancePath: instancePath + '/mac_address',
+                          schemaPath: '#/properties/mac_address/type',
                           keyword: 'type',
                           params: { type: 'string' },
                           message: 'must be string',
@@ -1770,56 +1755,57 @@ var require_control_schema = __commonJS({
                   var valid0 = true;
                 }
                 if (valid0) {
-                  if (data.items !== void 0) {
-                    let data2 = data.items;
+                  if (data.system_user !== void 0) {
+                    let data2 = data.system_user;
                     const _errs6 = errors;
                     if (errors === _errs6) {
-                      if (Array.isArray(data2)) {
-                        if (data2.length > 128) {
+                      if (typeof data2 === 'string') {
+                        if (func1(data2) > 64) {
                           validate62.errors = [
                             {
-                              instancePath: instancePath + '/items',
-                              schemaPath: '#/properties/items/maxItems',
-                              keyword: 'maxItems',
-                              params: { limit: 128 },
-                              message: 'must NOT have more than 128 items',
+                              instancePath: instancePath + '/system_user',
+                              schemaPath: '#/properties/system_user/maxLength',
+                              keyword: 'maxLength',
+                              params: { limit: 64 },
+                              message: 'must NOT have more than 64 characters',
                             },
                           ];
                           return false;
                         } else {
-                          var valid1 = true;
-                          const len0 = data2.length;
-                          for (let i0 = 0; i0 < len0; i0++) {
-                            const _errs8 = errors;
-                            if (
-                              !validate63(data2[i0], {
-                                instancePath: instancePath + '/items/' + i0,
-                                parentData: data2,
-                                parentDataProperty: i0,
-                                rootData,
-                                dynamicAnchors,
-                              })
-                            ) {
-                              vErrors =
-                                vErrors === null
-                                  ? validate63.errors
-                                  : vErrors.concat(validate63.errors);
-                              errors = vErrors.length;
-                            }
-                            var valid1 = _errs8 === errors;
-                            if (!valid1) {
-                              break;
+                          if (func1(data2) < 1) {
+                            validate62.errors = [
+                              {
+                                instancePath: instancePath + '/system_user',
+                                schemaPath: '#/properties/system_user/minLength',
+                                keyword: 'minLength',
+                                params: { limit: 1 },
+                                message: 'must NOT have fewer than 1 characters',
+                              },
+                            ];
+                            return false;
+                          } else {
+                            if (!pattern7.test(data2)) {
+                              validate62.errors = [
+                                {
+                                  instancePath: instancePath + '/system_user',
+                                  schemaPath: '#/properties/system_user/pattern',
+                                  keyword: 'pattern',
+                                  params: { pattern: '^[^\\x00-\\x1f\\x7f]+$' },
+                                  message: 'must match pattern "^[^\\x00-\\x1f\\x7f]+$"',
+                                },
+                              ];
+                              return false;
                             }
                           }
                         }
                       } else {
                         validate62.errors = [
                           {
-                            instancePath: instancePath + '/items',
-                            schemaPath: '#/properties/items/type',
+                            instancePath: instancePath + '/system_user',
+                            schemaPath: '#/properties/system_user/type',
                             keyword: 'type',
-                            params: { type: 'array' },
-                            message: 'must be array',
+                            params: { type: 'string' },
+                            message: 'must be string',
                           },
                         ];
                         return false;
@@ -1828,6 +1814,179 @@ var require_control_schema = __commonJS({
                     var valid0 = _errs6 === errors;
                   } else {
                     var valid0 = true;
+                  }
+                  if (valid0) {
+                    if (data.local_ip !== void 0) {
+                      let data3 = data.local_ip;
+                      const _errs8 = errors;
+                      if (errors === _errs8) {
+                        if (typeof data3 === 'string') {
+                          if (func1(data3) > 39) {
+                            validate62.errors = [
+                              {
+                                instancePath: instancePath + '/local_ip',
+                                schemaPath: '#/properties/local_ip/maxLength',
+                                keyword: 'maxLength',
+                                params: { limit: 39 },
+                                message: 'must NOT have more than 39 characters',
+                              },
+                            ];
+                            return false;
+                          } else {
+                            if (func1(data3) < 3) {
+                              validate62.errors = [
+                                {
+                                  instancePath: instancePath + '/local_ip',
+                                  schemaPath: '#/properties/local_ip/minLength',
+                                  keyword: 'minLength',
+                                  params: { limit: 3 },
+                                  message: 'must NOT have fewer than 3 characters',
+                                },
+                              ];
+                              return false;
+                            } else {
+                              if (!pattern8.test(data3)) {
+                                validate62.errors = [
+                                  {
+                                    instancePath: instancePath + '/local_ip',
+                                    schemaPath: '#/properties/local_ip/pattern',
+                                    keyword: 'pattern',
+                                    params: { pattern: '^(?:[0-9.]{7,15}|[0-9a-f]*:[0-9a-f:]+)$' },
+                                    message:
+                                      'must match pattern "^(?:[0-9.]{7,15}|[0-9a-f]*:[0-9a-f:]+)$"',
+                                  },
+                                ];
+                                return false;
+                              }
+                            }
+                          }
+                        } else {
+                          validate62.errors = [
+                            {
+                              instancePath: instancePath + '/local_ip',
+                              schemaPath: '#/properties/local_ip/type',
+                              keyword: 'type',
+                              params: { type: 'string' },
+                              message: 'must be string',
+                            },
+                          ];
+                          return false;
+                        }
+                      }
+                      var valid0 = _errs8 === errors;
+                    } else {
+                      var valid0 = true;
+                    }
+                    if (valid0) {
+                      if (data.revision !== void 0) {
+                        let data4 = data.revision;
+                        const _errs10 = errors;
+                        if (errors === _errs10) {
+                          if (typeof data4 === 'string') {
+                            if (func1(data4) > 128) {
+                              validate62.errors = [
+                                {
+                                  instancePath: instancePath + '/revision',
+                                  schemaPath: '#/properties/revision/maxLength',
+                                  keyword: 'maxLength',
+                                  params: { limit: 128 },
+                                  message: 'must NOT have more than 128 characters',
+                                },
+                              ];
+                              return false;
+                            } else {
+                              if (func1(data4) < 1) {
+                                validate62.errors = [
+                                  {
+                                    instancePath: instancePath + '/revision',
+                                    schemaPath: '#/properties/revision/minLength',
+                                    keyword: 'minLength',
+                                    params: { limit: 1 },
+                                    message: 'must NOT have fewer than 1 characters',
+                                  },
+                                ];
+                                return false;
+                              }
+                            }
+                          } else {
+                            validate62.errors = [
+                              {
+                                instancePath: instancePath + '/revision',
+                                schemaPath: '#/properties/revision/type',
+                                keyword: 'type',
+                                params: { type: 'string' },
+                                message: 'must be string',
+                              },
+                            ];
+                            return false;
+                          }
+                        }
+                        var valid0 = _errs10 === errors;
+                      } else {
+                        var valid0 = true;
+                      }
+                      if (valid0) {
+                        if (data.items !== void 0) {
+                          let data5 = data.items;
+                          const _errs12 = errors;
+                          if (errors === _errs12) {
+                            if (Array.isArray(data5)) {
+                              if (data5.length > 128) {
+                                validate62.errors = [
+                                  {
+                                    instancePath: instancePath + '/items',
+                                    schemaPath: '#/properties/items/maxItems',
+                                    keyword: 'maxItems',
+                                    params: { limit: 128 },
+                                    message: 'must NOT have more than 128 items',
+                                  },
+                                ];
+                                return false;
+                              } else {
+                                var valid1 = true;
+                                const len0 = data5.length;
+                                for (let i0 = 0; i0 < len0; i0++) {
+                                  const _errs14 = errors;
+                                  if (
+                                    !validate63(data5[i0], {
+                                      instancePath: instancePath + '/items/' + i0,
+                                      parentData: data5,
+                                      parentDataProperty: i0,
+                                      rootData,
+                                      dynamicAnchors,
+                                    })
+                                  ) {
+                                    vErrors =
+                                      vErrors === null
+                                        ? validate63.errors
+                                        : vErrors.concat(validate63.errors);
+                                    errors = vErrors.length;
+                                  }
+                                  var valid1 = _errs14 === errors;
+                                  if (!valid1) {
+                                    break;
+                                  }
+                                }
+                              }
+                            } else {
+                              validate62.errors = [
+                                {
+                                  instancePath: instancePath + '/items',
+                                  schemaPath: '#/properties/items/type',
+                                  keyword: 'type',
+                                  params: { type: 'array' },
+                                  message: 'must be array',
+                                },
+                              ];
+                              return false;
+                            }
+                          }
+                          var valid0 = _errs12 === errors;
+                        } else {
+                          var valid0 = true;
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -2135,8 +2294,8 @@ var require_control_schema = __commonJS({
       ],
       additionalProperties: false,
     };
-    var pattern6 = new RegExp('^turns?:', 'u');
-    var pattern7 = new RegExp('^(stun|stuns|turn|turns):[^\\s]+$', 'u');
+    var pattern10 = new RegExp('^turns?:', 'u');
+    var pattern11 = new RegExp('^(stun|stuns|turn|turns):[^\\s]+$', 'u');
     function validate71(
       data,
       {
@@ -2438,7 +2597,7 @@ var require_control_schema = __commonJS({
                                               const _errs23 = errors;
                                               if (errors === _errs23) {
                                                 if (typeof data9 === 'string') {
-                                                  if (!pattern6.test(data9)) {
+                                                  if (!pattern10.test(data9)) {
                                                     const err0 = {};
                                                     if (vErrors === null) {
                                                       vErrors = [err0];
@@ -2666,7 +2825,7 @@ var require_control_schema = __commonJS({
                                                               ];
                                                               return false;
                                                             } else {
-                                                              if (!pattern7.test(data11)) {
+                                                              if (!pattern11.test(data11)) {
                                                                 validate71.errors = [
                                                                   {
                                                                     instancePath:
@@ -4561,7 +4720,7 @@ var require_control_schema = __commonJS({
       return errors === 0;
     }
     validate86.evaluated = { props: true, dynamicProps: false, dynamicItems: false };
-    var pattern13 = new RegExp('^[1-9][0-9]{0,18}$', 'u');
+    var pattern17 = new RegExp('^[1-9][0-9]{0,18}$', 'u');
     function validate89(
       data,
       {
@@ -4670,7 +4829,7 @@ var require_control_schema = __commonJS({
                   const _errs4 = errors;
                   if (errors === _errs4) {
                     if (typeof data1 === 'string') {
-                      if (!pattern13.test(data1)) {
+                      if (!pattern17.test(data1)) {
                         validate89.errors = [
                           {
                             instancePath: instancePath + '/lease_version',
@@ -4971,7 +5130,7 @@ var require_control_schema = __commonJS({
                 const _errs12 = errors;
                 if (errors === _errs12) {
                   if (typeof data2 === 'string') {
-                    if (!pattern13.test(data2)) {
+                    if (!pattern17.test(data2)) {
                       validate91.errors = [
                         {
                           instancePath: instancePath + '/lease_version',
@@ -5772,7 +5931,7 @@ var require_control_schema = __commonJS({
                   const _errs4 = errors;
                   if (errors === _errs4) {
                     if (typeof data1 === 'string') {
-                      if (!pattern13.test(data1)) {
+                      if (!pattern17.test(data1)) {
                         validate102.errors = [
                           {
                             instancePath: instancePath + '/lease_version',
@@ -7439,4 +7598,4 @@ var require_control_schema = __commonJS({
 });
 export default require_control_schema();
 
-export const schemaSHA256 = 'e037706b68bb458a87e1ef8816a9ca24854fe47763e9e2b0fd930491bbfd733e';
+export const schemaSHA256 = '60976fe2ad0f866f53aad55fc8f95d80498539062c8610cdccd1ab7922b3f472';

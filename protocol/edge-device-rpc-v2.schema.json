@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:raccess:edge-device-rpc:v2",
+  "$defs": {
+    "request": {
+      "if": {"properties": {"operation": {"const": "capabilities"}}, "required": ["operation"]},
+      "else": {"$ref": "urn:raccess:edge-device-rpc:v1#/$defs/request"},
+      "then": {
+        "type": "object", "additionalProperties": false, "required": ["operation", "arguments"],
+        "properties": {
+          "operation": {"const": "capabilities"},
+          "arguments": {
+            "type": "object", "additionalProperties": false,
+            "required": ["host_token", "binding", "attachment_id", "capabilities"],
+            "properties": {
+              "host_token": {"type": "string", "minLength": 1, "maxLength": 8192},
+              "binding": {"$ref": "urn:raccess:edge-device-rpc:v1#/$defs/route"},
+              "attachment_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+              "capabilities": {
+                "type": "object", "additionalProperties": false, "required": ["revision", "protocols"],
+                "properties": {
+                  "host_version": {"$ref": "urn:raccess:control:v2#/$defs/payload_capabilities/properties/host_version"},
+                  "mac_address": {"$ref": "urn:raccess:control:v2#/$defs/payload_capabilities/properties/mac_address"},
+                  "system_user": {"$ref": "urn:raccess:control:v2#/$defs/payload_capabilities/properties/system_user"},
+                  "observed_ip": {"$ref": "urn:raccess:control:v2#/$defs/payload_capabilities/properties/local_ip"},
+                  "local_ip": {"$ref": "urn:raccess:control:v2#/$defs/payload_capabilities/properties/local_ip"},
+                  "revision": {"type": "string", "minLength": 1, "maxLength": 128},
+                  "protocols": {"type": "array", "maxItems": 4, "uniqueItems": true, "items": {"enum": ["desk", "ssh", "rdp", "vnc"]}}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

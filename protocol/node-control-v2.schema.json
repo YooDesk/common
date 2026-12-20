@@ -368,7 +368,7 @@
             "const": "edge"
           },
           "payload": {
-            "$ref": "urn:raccess:edge-device-rpc:v1#/$defs/request"
+            "$ref": "urn:raccess:edge-device-rpc:v2#/$defs/request"
           }
         }
       }

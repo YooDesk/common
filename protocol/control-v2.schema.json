@@ -322,7 +322,10 @@
     "payload_capabilities": {
       "type": "object",
       "properties": {
-        "local_ip": {"type": "string", "minLength": 7, "maxLength": 15},
+        "host_version": {"type":"string","pattern":"^[0-9]{1,9}[.][0-9]{1,9}[.][0-9]{1,9}$"},
+        "mac_address": {"type":"string","pattern":"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$"},
+        "system_user": {"type":"string","minLength":1,"maxLength":64,"pattern":"^[^\\x00-\\x1f\\x7f]+$"},
+        "local_ip": {"type": "string", "minLength": 3, "maxLength": 39, "pattern": "^(?:[0-9.]{7,15}|[0-9a-f]*:[0-9a-f:]+)$"},
         "revision": {
           "type": "string",
           "minLength": 1,

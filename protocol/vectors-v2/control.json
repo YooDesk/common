@@ -1,4 +1,19 @@
 [
+  {"name":"capabilities_inventory","valid":true,"message":{"v":2,"type":"capabilities","request_id":"inventory","connection_generation":"1","payload":{"revision":"1","items":[],"host_version":"1.10.2","mac_address":"02:00:00:00:00:01","system_user":"test-user"}}},
+  {"name":"capabilities_version_invalid","valid":false,"message":{"v":2,"type":"capabilities","request_id":"inventory","connection_generation":"1","payload":{"revision":"1","items":[],"host_version":"1.2"}}},
+  {"name":"capabilities_mac_invalid","valid":false,"message":{"v":2,"type":"capabilities","request_id":"inventory","connection_generation":"1","payload":{"revision":"1","items":[],"mac_address":"invalid"}}},
+  {"name":"capabilities_user_control","valid":false,"message":{"v":2,"type":"capabilities","request_id":"inventory","connection_generation":"1","payload":{"revision":"1","items":[],"system_user":"invalid\nuser"}}},
+  {"name":"capabilities_client_observed_ip","valid":false,"message":{"v":2,"type":"capabilities","request_id":"inventory","connection_generation":"1","payload":{"revision":"1","items":[],"observed_ip":"192.0.2.2"}}},
+  {
+    "name": "capabilities_local_ipv6",
+    "valid": true,
+    "message": {"v":2,"type":"capabilities","request_id":"ip6","connection_generation":"1","payload":{"revision":"1","items":[],"local_ip":"2001:db8:1234:5678::a"}}
+  },
+  {
+    "name": "capabilities_scoped_ipv6_rejected",
+    "valid": false,
+    "message": {"v":2,"type":"capabilities","request_id":"ip6","connection_generation":"1","payload":{"revision":"1","items":[],"local_ip":"fe80::1%4"}}
+  },
   {
     "name": "resume_second_round_mixed_allowed",
     "valid": true,

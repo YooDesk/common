@@ -3,6 +3,52 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, file, deferred, until } from './desk-files-harness.mjs';
 
+test('file audit requires managed availability and explicit consent per session', async () => {
+  const fixture = harness(async (body) => {
+    if (body.action === 'files.list') return { path: '/test', entries: [], file_audit_available: true };
+    if (body.action === 'files.upload') return { transfer_id: 1, size: 0 };
+    return {};
+  });
+  await fixture.el('files').click();
+  await until(() => fixture.el('file-path').dataset.path === '/test');
+  fixture.upload(file('private.txt', 0));
+  await until(() => fixture.rows()[0].dataset.state === 'completed');
+  const label = fixture.el('file-browser').lastChild;
+  assert.equal(label.hidden, false);
+  const [consent] = label.querySelectorAll('input');
+  consent.checked = true;
+  fixture.upload(file('approved.txt', 0));
+  await until(() => fixture.rows()[1].dataset.state === 'completed');
+  assert.deepEqual(fixture.calls.filter(call => call.action === 'files.upload').map(call => call.audit), [undefined, true]);
+  fixture.controller.teardown();
+  assert.equal(consent.checked, false);
+  assert.equal(label.hidden, true);
+});
+
+test('renewing consent does not reauthorize previously queued files', async () => {
+  const first = deferred();
+  const fixture = harness(async body => {
+    if (body.action === 'files.list') return { path: '/test', entries: [], file_audit_available: true };
+    if (body.action === 'files.upload') return body.path === 'active' ? first.promise : { transfer_id: body.path, size: 0 };
+    return {};
+  });
+  await fixture.el('files').click();
+  await until(() => fixture.el('file-path').dataset.path === '/test');
+  const [consent] = fixture.el('file-browser').lastChild.querySelectorAll('input');
+  const setConsent = checked => {
+    consent.checked = checked;
+    consent.handlers.change();
+  };
+  setConsent(true);
+  fixture.upload(file('active', 0), file('queued', 0));
+  setConsent(false);
+  setConsent(true);
+  fixture.upload(file('new', 0));
+  first.resolve({ transfer_id: 1, size: 0 });
+  await until(() => fixture.rows()[2].dataset.state === 'completed');
+  assert.deepEqual(fixture.calls.filter(call => call.action === 'files.upload').map(call => call.audit), [true, undefined, true]);
+});
+
 test('batch continues after failure and retries only on explicit action', async () => {
   const h = harness(async (body) => {
     if (body.action === 'files.upload') {

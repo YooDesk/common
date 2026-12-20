@@ -6,6 +6,22 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
   const MAX_HISTORY = 40;
   const MAX_FILE = 1024 ** 3;
   const tasks = [];
+  const auditLabel = make("label");
+  const audit = make("input");
+  audit.type = "checkbox";
+  audit.autocomplete = "off";
+  auditLabel.hidden = true;
+  auditLabel.append(audit, make("span", "同意记录接下来选择的文件。被控端也同意时，管理后台将记录文件名、大小、方向和结果，不含路径和内容。"));
+  el("file-browser").append(auditLabel);
+  function revokeQueuedAudit() {
+    audit.checked = false;
+    for (const task of tasks) {
+      if (task.status === "queued") task.audit = false;
+    }
+  }
+  audit.addEventListener("change", () => {
+    if (!audit.checked) revokeQueuedAudit();
+  });
   let active;
   let running = false;
   let supported = false;
@@ -294,6 +310,8 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
         owner.session,
       );
       if (!isCurrent() || !allowed()) return;
+      auditLabel.hidden = response.file_audit_available !== true;
+      if (auditLabel.hidden) revokeQueuedAudit();
       directory = destination;
       rootId = selectedRoot;
       windows = response.platform === "windows";
@@ -411,6 +429,7 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
       tasks.push({
         name: file.name,
         file: direction === "upload" ? file : undefined,
+        audit: !auditLabel.hidden && audit.checked,
         size: file.size,
         offset: 0,
         direction,
@@ -491,6 +510,7 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
     };
     const upload = task.direction === "upload";
     if (upload) body.size = task.size;
+    if (task.audit && audit.checked && !auditLabel.hidden) body.audit = true;
     const created = await endpoint(body, task.session);
     task.id = created.transfer_id;
     task.size = created.size;
@@ -685,6 +705,8 @@ window[`${document.documentElement.dataset.productId}-desk-files`] = function ({
       updateAvailability();
     },
     teardown() {
+      revokeQueuedAudit();
+      auditLabel.hidden = true;
       closeOperation();
       listingVersion += 1;
       loading = false;

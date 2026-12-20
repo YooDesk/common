@@ -1,10 +1,17 @@
 export function deskPolicy(session, watermark) {
   if (session.capability !== 'webservice' || session.target_id === 'local') return null;
-  if (!['intranet-desk', 'intranet-desk-capture'].includes(session.target_id))
+  if (!['intranet-desk', 'intranet-desk-capture', 'intranet-desk-confirm-files', 'intranet-desk-capture-confirm-files'].includes(session.target_id))
     throw new Error('Unknown desktop authorization');
-  if (!['actor', 'device', 'device_ip', 'viewer_ip'].every(key => typeof watermark?.[key] === 'string'))
-    throw new Error('Missing desktop watermark');
-  return Object.freeze({ capture: session.target_id === 'intranet-desk-capture', watermark: Object.freeze(watermark) });
+  if (!Number.isInteger(watermark?.mask) || watermark.mask < 0 || watermark.mask > 127 ||
+      !Number.isInteger(watermark.opacity) || watermark.opacity < 0 || watermark.opacity > 100)
+    throw new Error('Invalid desktop watermark');
+  const fields = ['actor', 'viewer_ip', 'viewer_mac', 'device', 'device_ip', 'device_mac'];
+  for (const [index, key] of fields.entries()) {
+    if (watermark[key] !== undefined && (!(watermark.mask & (1 << index)) || typeof watermark[key] !== 'string'))
+      throw new Error('Unexpected desktop watermark field');
+  }
+  const capture = ['intranet-desk-capture', 'intranet-desk-capture-confirm-files'].includes(session.target_id);
+  return Object.freeze({ capture, watermark: Object.freeze(watermark) });
 }
 
 // Retain only the authorized device selector so a top-level reload can obtain

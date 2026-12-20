@@ -3,6 +3,27 @@ window[`${document.documentElement.dataset.productId}-desk-chat`] = function ({r
   const el=id=>document.getElementById(id);
   let generation=0,controller,timer,session,busy=false,sending=false,last=0;
   const messages=new Map();
+  const audit=document.createElement('button');
+  audit.type='button';audit.hidden=true;
+  el('chat-log').before(audit);
+  let recording=false,revision=0;
+  function showAudit(enabled) {
+    audit.hidden=typeof enabled!=='boolean';
+    recording=enabled===true;
+    audit.textContent=recording?'正在记录聊天 · 停止记录':'申请记录聊天';
+  }
+  audit.addEventListener('click',async()=>{
+    const current=generation;
+    if(!valid(current)||audit.disabled||audit.hidden)return;
+    if(!recording&&!window.confirm('对方同意后，本次连接后续双方聊天正文、时间和方向将保存到管理后台，供有权限的管理员查看。确认申请？'))return;
+    revision+=1;audit.disabled=true;el('chat-error').textContent='';
+    try {
+      const data=await request('POST',`${api}/sessions/${session}/endpoint/`,{action:recording?'chat.audit.stop':'chat.audit.start'},controller.signal);
+      if(valid(current))showAudit(data.chat_audit);
+    } catch(error) {
+      if(valid(current)&&error.name!=='AbortError')el('chat-error').textContent=recording?'停止记录失败，请确认状态。':'未获同意或连接失败，仍可正常聊天。';
+    } finally {if(current===generation){revision+=1;audit.disabled=false;}}
+  });
   const valid=current=>current===generation && session===state.sessionId && !state.readonly;
   function render(items) {
     for(const message of items) messages.set(message.sequence,message);
@@ -19,15 +40,17 @@ window[`${document.documentElement.dataset.productId}-desk-chat`] = function ({r
   }
   async function poll(current) {
     if(!valid(current)||busy) return; busy=true;
+    const version=revision;
     try {
       const data=await request('POST',`${api}/sessions/${session}/endpoint/`,{action:'chat.read',after:last},controller.signal);
       if(!valid(current)) return;
+      if(version===revision&&!audit.disabled)showAudit(data.chat_audit);
       if(data.sequence<last) {messages.clear();last=0;render([]);}
       if(data.items.length) render(data.items);
     } catch(error) {if(valid(current)&&error.name!=='AbortError') el('chat-error').textContent=error.message;}
     finally {if(current===generation) busy=false;}
   }
-  function stop() {generation+=1;clearInterval(timer);if(controller)controller.abort();controller=undefined;session=undefined;busy=false;sending=false;el('chat-send').disabled=true;}
+  function stop() {generation+=1;clearInterval(timer);if(controller)controller.abort();controller=undefined;session=undefined;busy=false;sending=false;el('chat-send').disabled=true;audit.disabled=false;showAudit();}
   el('chat').addEventListener('click',()=>{el('chat-panel').hidden=!el('chat-panel').hidden;if(!el('chat-panel').hidden){el('file-panel').hidden=true;el('chat').classList.remove('unread');el('chat-input').focus();}el('chat').setAttribute('aria-pressed',String(!el('chat-panel').hidden));});
   el('chat-close').addEventListener('click',()=>{el('chat-panel').hidden=true;el('chat').setAttribute('aria-pressed','false');});
   el('chat-form').addEventListener('submit',async event=>{

@@ -1,5 +1,8 @@
 ﻿const messages = {
   "允许远程访问": ["允許遠端存取", "Allow remote access"],
+  "下载并校验": ["下載並驗證", "Download and verify"],
+  "保存更新包": ["儲存更新套件", "Save update package"],
+  "更新包不可用，请重新检查更新。": ["更新套件無法使用，請重新檢查更新。", "Package unavailable. Check for updates again."],
   "临时密码：{password}": ["臨時密碼：{password}", "Temporary password: {password}"],
   "有效期至：{time}": ["有效期限：{time}", "Valid until: {time}"],
   "本机IP: {ip}": ["本機IP: {ip}", "Local IP: {ip}"],

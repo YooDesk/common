@@ -184,12 +184,15 @@ async function verifyFiles(page, large) {
   return page.evaluate(async ({ large, directory }) => {
     const { csrf, sessionId } = window[document.documentElement.dataset.productId + '-desk-diagnostics'];
     const url = `/${document.documentElement.dataset.productId}/webclient/desk/api/v2/sessions/${sessionId}/endpoint/`;
-    const invoke = async (action, fields = {}) => {
+    const invoke = async (action, fields = {}, bytes) => {
+      const headers = { 'X-CSRF-Token': csrf, 'X-Request-ID': crypto.randomUUID(),
+        'Content-Type': bytes ? 'application/octet-stream' : 'application/json' };
+      if (bytes) headers['X-Desk-Transfer-ID'] = String(fields.transfer_id);
+      if (action === 'files.read') headers.Accept = 'application/octet-stream';
       const r = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'X-Request-ID': crypto.randomUUID() },
-        body: JSON.stringify({ action, ...fields }),
+        method: 'POST', headers, body: bytes ?? JSON.stringify({ action, ...fields }),
       });
+      if (action === 'files.read' && r.ok) return new Uint8Array(await r.arrayBuffer());
       const body = await r.json();
       if (!r.ok) throw new Error(`${action}: HTTP ${r.status}: ${body.error?.message ?? ''}`);
       return body.data;
@@ -207,11 +210,9 @@ async function verifyFiles(page, large) {
         for (let offset = 0; offset < size; offset += 65536) {
           const chunk = source.subarray(offset, offset + 65536);
           crypto.getRandomValues(chunk);
-          const result = await invoke('files.write', {
-            transfer_id: write, offset, data: chunk.toBase64(),
-          });
-          if (result.offset !== offset + chunk.length) throw new Error('upload offset mismatch');
         }
+        const result = await invoke('files.write', { transfer_id: write }, source);
+        if (result.offset !== size) throw new Error('upload offset mismatch');
         const expected = await hash(source);
         const commit = await invoke('files.commit', { transfer_id: write });
         committed = true;
@@ -219,19 +220,9 @@ async function verifyFiles(page, large) {
         const download = await invoke('files.download', item);
         if (download.size !== size) throw new Error('download size mismatch');
         read = download.transfer_id;
-        const received = new Uint8Array(size);
-        let offset = 0;
-        while (true) {
-          const packet = await invoke('files.read', { transfer_id: read, offset });
-          const chunk = Uint8Array.fromBase64(packet.data);
-          received.set(chunk, offset);
-          offset += chunk.length;
-          if (offset !== packet.offset) throw new Error('download offset mismatch');
-          if (packet.done) break;
-          if (!chunk.length) throw new Error('empty download chunk');
-        }
+        const received = await invoke('files.read', { transfer_id: read, offset: 0 });
         read = undefined;
-        if (offset !== size || await hash(received) !== expected) throw new Error('file SHA-256 mismatch');
+        if (received.length !== size || await hash(received) !== expected) throw new Error('file SHA-256 mismatch');
       } finally {
         if (write && !committed) await invoke('files.cancel', { transfer_id: write }).catch(() => {});
         if (read) await invoke('files.cancel', { transfer_id: read }).catch(() => {});

@@ -1,5 +1,11 @@
 # Protocol — 当前 v2 候选与历史 v1
 
+2026-12-20：Desk endpoint v2 增加仅含 action 的 `chat.audit.start` / `chat.audit.stop`。受管可交互会话的 `chat.read` 返回 `chat_audit` 布尔状态。默认关闭，开启须经本机 WebSocket 确认，仅记录同意后的新消息，停止或结束连接后失效。不修改 v1。
+
+2026-12-20：Control v2 能力报告增加可选 Connector 版本和受管部署显式提供的 MAC、系统账号；仅设备接入节点可在 Edge v2 投影中补充 `observed_ip`，不接受设备自报接入地址。字段只供授权目录展示和搜索，不作为身份凭证。未上报时保持为空，启用新字段时同步升级 Gateway、Edge 和 Connector；不修改 v1。
+
+2026-12-19：Control v2 的可选 `local_ip` 支持规范 IPv4 和 IPv6。Edge Node Control v2 的设备请求引用 `edge-device-rpc-v2`，只扩展能力上报；其余请求和响应仍复用原契约。Gateway 复核单播地址，拒绝作用域、映射地址和非规范表示。Connector 优先 IPv4，无可用 IPv4 时选 IPv6。旧 v1 文件不变，IPv6 部署需同步升级 Connector、Edge 和 Global。
+
 
 2026-12-01候选：[Edge三角色转发扩展](edge-carrier-lanes-v1.md)定义受审能力发现、显式协商RPC和RBS2信令；[23个共享向量](edge-carrier-lanes-v1-vectors.json)覆盖新格式／混用拒绝。历史Schema与RBS1字节不变。Gateway两端已接线，并有真实headless授权／三角色／注销／关闭证明；这不读取桌面，不代替完整桌面、弱网、平台及P1–P6验收。当前状态以Desk交接候选哈希与运行证据为准。
 

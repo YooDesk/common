@@ -1,5 +1,9 @@
 # desk 文件位置与传输扩展 v2
 
+2026-12-20：仅在受管且需文件确认的会话中，`files.list`、`files.roots` 成功响应可返回 `file_audit_available:true`。控制端选择文件时可明确同意记录本次传输，`files.upload`、`files.download` 仅在此时附加布尔 `audit:true`。省略或 false 均不记录，其他动作不接受此字段。该选项不授予文件权限。被控端独立通过 WebSocket 对本次会话的读、写方向分别决定 `allow` 和 `audit`；拒绝时必须同时拒绝审计。两端默认关闭，不跨会话继承。同步部署 Desk、Connector 及网页，不更改历史 v1 或原生引擎 ABI。
+
+双方同意后仅记录成功创建的传输，包含文件名（不含目录）、大小、方向及结果。上传成功指引擎已提交，下载成功指被控端已读出最后一块，不代表浏览器保存成功。取消或关闭未完成任务记取消；引擎报错后放弃任务记失败。未成功创建任务、被拒绝、仅浏览目录均不记录。
+
 文件管理追加（2026-11-01）：同一endpoint增加以下严格动作，root_id仍可省略。
 
 | 请求 | 语义 |
@@ -33,21 +37,21 @@ Windows 先显示“我的电脑”，再选择 `C:\`、`D:\` 等磁盘。此次
 | --- | --- |
 | `{action:"files.roots"}` | `{platform:"windows"或"unix",roots:[{id,path}]}`；Windows 使用 GetLogicalDrives 枚举磁盘，Unix 返回 `/` |
 | `{action:"files.list",path,root_id?}` | `{root,path,platform,entries:[{name,type,size}]}`；root/path 均为供显示的完整路径 |
-| `{action:"files.upload",path,size,root_id?}` | `{transfer_id,size,name}`，后续 write/commit 不再携带位置 |
+| `{action:"files.upload",path,size,root_id?,audit?}` | `{transfer_id,size,name}`，后续 write/commit 不再携带位置 |
 | `{action:"files.commit",transfer_id}` | `{committed:true,name}`，name可能在提交冲突时再次改变 |
-| `{action:"files.download",path,root_id?}` | `{transfer_id,size}`，后续 read 不再携带位置 |
+| `{action:"files.download",path,root_id?,audit?}` | `{transfer_id,size}`，后续 read 不再携带位置 |
 
-下载可在现有 `files.read` 请求中指定 `Accept: application/octet-stream`。
+下载必须在 `files.read` 请求中指定 `Accept: application/octet-stream`。
 请求仍携带 `transfer_id` 和起始 `offset`，并沿用原会话、权限及 CSRF 校验。
 成功响应以原始字节从该偏移流式传到文件末尾，HTTP 分块不代表文件块边界；客户端必须核对总长度。
-流中读取失败时响应流中止，不追加 JSON 错误作为文件内容。未指定该 Accept 时仍返回旧的 JSON 单块响应。
+流中读取失败时响应流中止，不追加 JSON 错误作为文件内容。未指定该 Accept 时返回 HTTP 400，不触发文件审批。
 远程 Viewer 继续使用同一 yamux 会话，载体切换不需要重发 HTTP 请求。
 
-上传在 `files.upload` 创建任务后，可向同一端点 POST 原始请求体，指定
+上传在 `files.upload` 创建任务后，向同一端点 POST 原始请求体，指定
 `Content-Type: application/octet-stream` 和 `X-Desk-Transfer-ID`（十进制任务 ID）。
 请求从偏移零开始；服务器逐段按已声明大小校验并写入，不自动提交。成功响应仍为 JSON envelope，
 `data.offset` 必须等于声明大小才能提交。出错或取消时沿用 `files.cancel` 回收暂存文件，
-不能自动重发未确认的上传请求。旧 `files.write` JSON 请求继续受支持。
+不能自动重发未确认的上传请求。`files.write` 仅用于写权限和审批方向，作为 JSON 动作提交时返回 HTTP 400。
 
 `root_id` 只能为 `default`、`system`、`drive-A` 至 `drive-Z`，并且必须实际由当前平台枚举。
 省略或使用 `default` 时，仍使用`<product_env>_DESK_FILE_ROOT` 指定的目录，未设置则使用 `Downloads/<product_id>`；`product_env` 是将产品 ID 中的连字符换为下划线后的值。

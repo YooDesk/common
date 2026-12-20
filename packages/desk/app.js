@@ -19,18 +19,26 @@
   var intranetSession = false;
   document.documentElement.dataset.intranetDesk = '1';
   function installWatermark(info) {
+    if (!info.mask) return;
+    function field(bit, name) { return info.mask & bit ? info[name] : ''; }
+    var viewer = [field(1, 'actor'), field(2, 'viewer_ip'), field(4, 'viewer_mac')].filter(Boolean).join(' · ');
+    var device = [field(8, 'device'), field(16, 'device_ip'), field(32, 'device_mac')].filter(Boolean).join(' · ');
+    var clock = info.mask & 64;
+    if (!viewer && !device && !clock) return;
     var mark = document.createElement('div');
     mark.className = 'intranet-watermark';
     mark.setAttribute('aria-hidden', 'true');
-    var viewer = [info.actor, info.viewer_ip].filter(Boolean).join(' · ');
-    var device = [info.device, info.device_ip].filter(Boolean).join(' · ');
+    mark.style.opacity = String(info.opacity / 100);
+    var timer;
     function render() {
-      mark.textContent = [viewer, device, new Date().toLocaleString()].filter(Boolean).join('\n');
+      var now = new Date();
+      var stamp = clock ? now.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
+      mark.textContent = [viewer, device, stamp].filter(Boolean).join('\n');
+      if (clock) timer = setTimeout(render, 60000 - now.getTime() % 60000);
     }
     render();
     document.getElementById('stage').parentElement.appendChild(mark);
-    var timer = setInterval(render, 1000);
-    window.addEventListener('pagehide', function () { clearInterval(timer); }, {once: true});
+    if (clock) window.addEventListener('pagehide', function () { clearTimeout(timer); }, {once: true});
   }
   function setCaptureAllowed(allowed) {
     captureAllowed = allowed;

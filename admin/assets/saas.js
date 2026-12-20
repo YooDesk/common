@@ -229,7 +229,14 @@ async function refreshAbout() {
 function renderAbout() {
   const update = lastUpdate;
   $('about-product').textContent = t('{product}远程控制');
-  $('about-version').textContent = t('当前版本：{version}', { version: (update ? update.current_version : summary?.version) || '—' });
+  $('about-version').textContent = t('当前版本：{version}', { version: update?.current_version || summary?.version || '—' });
+  if (summary?.saasDesktopManaged) {
+    $('check-updates').disabled = !summary.canCheckUpdates || !!$('check-updates').dataset.busy;
+    $('update-automatic').closest('label').nextElementSibling.hidden = true;
+    $('download-update').hidden = !summary.canDownloadUpdates || !update?.update_available;
+    $('download-update').disabled = !!update?.busy;
+    $('download-update').textContent = t(update?.state === 'verified' ? '保存更新包' : '下载并校验');
+  }
   if (!update) return;
   const availableVersion = String(update.available_version || '');
   const currentVersion = String(update.current_version || '');
@@ -240,8 +247,9 @@ function renderAbout() {
   $('nav-about').classList.toggle('has-update', hasUpdate);
   $('about-update-dot').hidden = !hasUpdate;
   $('about-update-state').textContent = (update.state === 'installed' ? t('更新安装成功。') : serverMessage(update.message)) || t(update.install_mode === 'store' ? '请通过应用商店检查更新。' : '自动检查将在后台运行。');
+  if (summary?.saasDesktopManaged && hasUpdate) $('about-update-state').textContent += ` (${availableVersion})`;
   $('update-automatic').checked = !!update.automatic_download;
-  const store = update.install_mode === 'store';
+  const store = update.install_mode === 'store' || summary?.saasDesktopManaged;
   $('update-automatic').closest('label').hidden = store;
   $('update-automatic').closest('label').nextElementSibling.hidden = store;
   $('check-updates').disabled = !!update.busy;
@@ -503,6 +511,44 @@ async function copyInvitation() {
   toast('邀请信息已复制。');
 }
 // 中文注释：可变更操作统一防重入并报告失败，操作结束后仍按真实开关状态控制邀请复制。
+async function followDownload(status) {
+  while (status) {
+    lastUpdate = status;
+    renderAbout();
+    if (!status.busy) return;
+    await new Promise(resolve => setTimeout(resolve, 500));
+    status = await localApi('/api/admin/saas/update/status');
+  }
+  throw new Error(t('更新包不可用，请重新检查更新。'));
+}
+async function downloadUpdate() {
+  const update = lastUpdate;
+  if (!summary?.canDownloadUpdates || !update?.update_available || update.busy) return;
+  const selection = { filename: update.filename, sha256: update.sha256, size_bytes: update.total_bytes };
+  lastUpdate = { ...update, busy: true };
+  renderAbout();
+  try {
+    if (update.state !== 'verified') {
+      await followDownload(await localApi('/api/admin/saas/update/download', selection));
+      return;
+    }
+    const response = await fetch('/api/admin/saas/update/export', {
+      method: 'POST', redirect: 'error', cache: 'no-store', body: JSON.stringify(selection),
+      headers: { 'Content-Type': 'application/json', 'x-connector-admin-page': '1' },
+    });
+    if (!response.ok || response.headers.get('Content-Type') !== 'application/zip') throw new Error();
+    const file = await response.blob();
+    if (file.size !== update.total_bytes) throw new Error();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(file);
+    link.download = update.filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    lastUpdate = { ...update, state: 'saved', busy: false };
+  } catch (_) {
+    lastUpdate = { state: 'failed', message: '更新包不可用，请重新检查更新。' };
+  } finally { renderAbout(); }
+}
 async function perform(button, action) {
   if (button.dataset.busy) return; button.dataset.busy = '1'; button.disabled = true; $('error').hidden = true;
   try { await action(); } catch (error) { showError(error); }
@@ -510,6 +556,10 @@ async function perform(button, action) {
 }
 // 中文注释：绑定界面交互，所有写操作都调用真实管理接口。
 function bindEvents() {
+  const download = document.createElement('button');
+  download.id = 'download-update'; download.className = 'primary'; download.hidden = true;
+  download.onclick = () => { void downloadUpdate(); };
+  $('check-updates').after(download);
   // 中文注释：只重译当前界面，保留账号、密码输入、备注内容、页签及后台更新任务。
   $('language-select').onchange = function changeLanguage() { setLanguage(this.value); applyLanguage(); };
   // 中文注释：导航不重新加载账号状态。
@@ -518,6 +568,14 @@ function bindEvents() {
   $('check-updates').onclick = function checkUpdatesClick() { void perform(this, checkUpdates); };
   // 中文注释：商店平台获取发布入口后直接打开系统商店，其他平台继续后台检查和下载。
   async function checkUpdates() {
+    if (summary?.saasDesktopManaged) {
+      lastUpdate = { current_version: summary.version, busy: true, message: '正在检查更新…' };
+      renderAbout();
+      try { lastUpdate = await localApi('/api/admin/saas/update/check', {}); }
+      catch (error) { lastUpdate = null; $('about-update-state').textContent = ''; throw error; }
+      finally { renderAbout(); }
+      return;
+    }
     if (lastUpdate?.install_mode !== 'store') { await submitUpdate('update_check'); return; }
     const requestId = crypto.randomUUID();
     await localApi('/api/admin/saas/desktop', { request_id: requestId, action: 'update_check' });
@@ -631,6 +689,15 @@ async function initialize() {
   $('update-automatic').closest('label').hidden = true;
   $('about-update-state').textContent = '';
   try { await refreshSummary(); } catch (error) { showError(error); }
+  if (summary?.canDownloadUpdates) {
+    try {
+      const pending = await localApi('/api/admin/saas/update/status');
+      if (pending && !lastUpdate) void followDownload(pending).catch(error => {
+        lastUpdate = { state: 'failed', message: '更新包不可用，请重新检查更新。' };
+        renderAbout(); showError(error);
+      });
+    } catch (error) { lastUpdate = null; renderAbout(); showError(error); }
+  }
   if (window[androidNamespace]) {
     setTimeout(pollAndroidStatus, 4000);
   } else {
