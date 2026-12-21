@@ -6,7 +6,8 @@ import {connectFastLaneSession} from './fast-lane-session.js';
 import { connectPreferredControl } from './preferred-control.js';
 import { NegotiationInterrupted, negotiateSession } from './negotiation.js';
 import { releaseSession } from './release.js';
-import { maintainSessionLease } from './lease.js';
+import { createLeaseGate, maintainSessionLease } from './lease.js';
+import { connectRelay } from './relay.js';
 import { signalSubprotocols } from './protocols.js';
 import { installShim } from './shim.js';
 import { installResourceBridge, prepareResourceBridge } from './resource-bridge.js';
@@ -149,6 +150,7 @@ export async function connectViewer(productID, recovery) {
   let link,
     closed = false;
   let leaseMaintenance;
+  const leaseGate = createLeaseGate();
   let pageTimer,
     pageRenewing = false;
   const close = async ({ uninstall = true } = {}) => {
@@ -189,6 +191,7 @@ export async function connectViewer(productID, recovery) {
     const handoff = new AbortController();
     const promise = maintainSessionLease({
       ...common,
+      leaseGate,
       session,
       control,
       signal: abort.signal,
@@ -371,11 +374,13 @@ export async function connectViewer(productID, recovery) {
           getGrant: async () => authorized.grant,
         }) : await connectResumableSession({
           ...options,
+          relayConnector: options => leaseGate.bind(() => connectRelay(options)),
           grant: authorized.grant,
           async prepareCarrier(path, { signal }) {
             if (path === 'websocket') return {
               url: approved.url,
-              deviceBind: { ...approved.deviceBind, token: authorized.grant },
+              deviceBind: approved.deviceBind,
+              getGrant: () => authorized.grant,
             };
             return {
               ...await prepareICE(path, { signal }),

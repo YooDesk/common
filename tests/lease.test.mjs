@@ -1,7 +1,35 @@
 import { productID as defaultProductID } from './product-id.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renewalDelay, maintainSessionLease } from '../packages/transport/lease.js';
+import { createLeaseGate, renewalDelay, maintainSessionLease } from '../packages/transport/lease.js';
+
+test('relay confirmation and lease publication cannot overlap in either order', async () => {
+  const gate = createLeaseGate();
+  const confirmed = Promise.withResolvers();
+  const published = Promise.withResolvers();
+  const events = [];
+  const first = gate.bind(async () => { await confirmed.promise; events.push('confirmed'); });
+  const renewal = gate.renew(async () => { events.push('renew'); await published.promise; events.push('published'); });
+  const next = gate.bind(() => events.push('next'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, []);
+  confirmed.resolve();
+  await first;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, ['confirmed', 'renew']);
+  published.resolve();
+  await Promise.all([renewal, next]);
+  assert.deepEqual(events, ['confirmed', 'renew', 'published', 'next']);
+});
+
+test('failed candidate does not block renewal; rejected renewal stops a queued bind', async () => {
+  const gate = createLeaseGate();
+  await assert.rejects(gate.bind(() => { throw Error('candidate'); }), /candidate/);
+  const renewal = gate.renew(() => { throw Error('expired'); });
+  const bind = gate.bind(() => assert.fail('stale bind'));
+  await Promise.all([assert.rejects(renewal, /expired/), assert.rejects(bind, /expired/)]);
+  await assert.rejects(gate.bind(() => assert.fail('late bind')), /expired/);
+});
 
 const session = {
   session_id: 'original_session_123',

@@ -5,6 +5,26 @@ const owners = new WeakSet();
 const maxInterval = 5 * 60 * 1000;
 const expiryMargin = 5000;
 
+export function createLeaseGate() {
+  let ready = Promise.resolve();
+  let denied;
+  return {
+    bind(action) {
+      const result = ready.then(() => {
+        if (denied) throw denied;
+        return action();
+      });
+      ready = result.then(() => {}, () => {});
+      return result;
+    },
+    renew(action) {
+      const renewal = ready.then(action);
+      ready = renewal.catch(error => { denied = error; });
+      return renewal;
+    },
+  };
+}
+
 // 请求开始时间是周期锚点，响应延迟不能把下一次尝试推过节点流许可窗口。
 // wall/mono仅在维护开始时映射一次，后续本机壁钟回拨不延长旧租约。
 export function renewalDelay({
@@ -42,6 +62,7 @@ export async function maintainSessionLease({
   signal,
   handoffSignal,
   onUpdate,
+  leaseGate,
   intervalMs = maxInterval,
   timeoutMs = 10000,
   fetchImpl = globalThis.fetch,
@@ -98,21 +119,20 @@ export async function maintainSessionLease({
         timeoutMs,
         fetchImpl,
       };
-      try {
-        current = await renewSession(renewal);
-      } catch (error) {
-        const remaining =
-          anchorMono +
-          Date.parse(current.lease_expires_at) -
-          anchorWall -
-          performance.now() -
-          expiryMargin;
-        if (!(error instanceof LeaseRenewalTimeout) || lifetime.signal.aborted || remaining < 1000)
-          throw error;
-        // 保持原期望版本、CSRF和幂等编号；即使HTTP已提交，也只确认同一续租。
-        current = await renewSession({ ...renewal, timeoutMs: Math.min(timeoutMs, remaining) });
-      }
-      onUpdate?.(current);
+      const renew = async () => {
+        lifetime.signal.throwIfAborted();
+        try {
+          current = await renewSession(renewal);
+        } catch (error) {
+          const remaining = anchorMono + Date.parse(current.lease_expires_at) - anchorWall - performance.now() - expiryMargin;
+          if (!(error instanceof LeaseRenewalTimeout) || lifetime.signal.aborted || remaining < 1000)
+            throw error;
+          current = await renewSession({ ...renewal, timeoutMs: Math.min(timeoutMs, remaining) });
+        }
+        onUpdate?.(current);
+      };
+      if (leaseGate) await leaseGate.renew(renew);
+      else await renew();
     }
     lifetime.signal.throwIfAborted();
     handedOff = true;

@@ -103,6 +103,7 @@ export async function connectResumableSession({ context, grant, getGrant, prepar
         throw new ConnectivityError('replacement TURN credentials not yet available');
       return dial({
         ...approved,
+        resuming: path === 'websocket' && bound,
         onDiagnostic(report) {
           probes.push(report);
           if (probes.length > 8) probes.shift();

@@ -80,6 +80,51 @@ test('stalled unopened attempt redials and ignores all late events without sendi
   connection.close();
 });
 
+test('resume replaces a stalled handshake quickly without binding a retired socket', async (t) => {
+  const { sockets, start } = fixture(t, { resuming: true });
+  const result = start();
+  t.mock.timers.tick(250);
+  assert.equal(sockets.length, 2);
+  sockets[0].open();
+  sockets[1].open();
+  const connection = await result;
+  assert.deepEqual(sockets.map(socket => socket.sent.length), [0, 1]);
+  connection.close();
+});
+
+test('resume keeps the original deadline and bounds unopened dials', async (t) => {
+  const { sockets, start } = fixture(t, { resuming: true });
+  const result = assert.rejects(start(), /deadline/);
+  for (const delay of [250, 500, 1000, 2000, 2000, 2000, 2000, 2000, 3250]) t.mock.timers.tick(delay);
+  await result;
+  assert.equal(sockets.length, 9);
+  assert.ok(sockets.every(socket => socket.closes === 1 && !socket.sent.length));
+});
+
+test('a delayed resume binds the current lease only after opening', async (t) => {
+  let grant = 'initial';
+  const { sockets, start } = fixture(t, { resuming: true, getGrant: () => grant });
+  const result = start();
+  t.mock.timers.tick(250);
+  grant = 'renewed';
+  sockets[1].open();
+  const connection = await result;
+  assert.equal(JSON.parse(sockets[1].sent[0]).token, 'renewed');
+  connection.close();
+});
+
+test('cancellation during grant lookup prevents a late bind', async (t) => {
+  const controller = new AbortController();
+  const grant = Promise.withResolvers();
+  const { sockets, start } = fixture(t, { signal: controller.signal, getGrant: () => grant.promise });
+  const result = assert.rejects(start(), /cancelled/);
+  sockets[0].open();
+  controller.abort(new Error('cancelled'));
+  grant.resolve('renewed');
+  await result;
+  assert.equal(sockets[0].sent.length, 0);
+});
+
 test('all unopened attempts fail at original 15 second deadline with at most three dials', async (t) => {
   const { sockets, start } = fixture(t);
   const result = assert.rejects(start(), /deadline/);

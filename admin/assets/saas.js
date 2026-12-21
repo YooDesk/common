@@ -230,29 +230,33 @@ function renderAbout() {
   const update = lastUpdate;
   $('about-product').textContent = t('{product}远程控制');
   $('about-version').textContent = t('当前版本：{version}', { version: update?.current_version || summary?.version || '—' });
-  if (summary?.saasDesktopManaged) {
-    $('check-updates').disabled = !summary.canCheckUpdates || !!$('check-updates').dataset.busy;
-    $('update-automatic').closest('label').nextElementSibling.hidden = true;
-    $('download-update').hidden = !summary.canDownloadUpdates || !update?.update_available;
-    $('download-update').disabled = !!update?.busy;
-    $('download-update').textContent = t(update?.state === 'verified' ? '保存更新包' : '下载并校验');
-  }
-  if (!update) return;
-  const availableVersion = String(update.available_version || '');
-  const currentVersion = String(update.current_version || '');
+  const managed = summary?.saasDesktopManaged;
+  const check = $('check-updates');
+  check.disabled = !!check.dataset.busy || !!update?.busy || (managed ? !summary.canCheckUpdates : !update);
+  const store = managed || update?.install_mode === 'store';
+  const automatic = $('update-automatic').closest('label');
+  automatic.hidden = !update || store;
+  automatic.nextElementSibling.hidden = !!store;
+  const availableVersion = String(update?.available_version || '');
+  const currentVersion = String(update?.current_version || '');
   const differentVersion = /^\d+\.\d+\.\d+\.\d+$/.test(availableVersion) &&
     /^\d+\.\d+\.\d+\.\d+$/.test(currentVersion) &&
     availableVersion.split('.').map(Number).join('.') !== currentVersion.split('.').map(Number).join('.');
-  const hasUpdate = update.update_available === true && !['idle', 'up_to_date', 'installed'].includes(update.state) && differentVersion;
+  const hasUpdate = update?.update_available === true && !['idle', 'up_to_date', 'installed'].includes(update.state) && differentVersion;
+  const download = $('download-update');
+  download.hidden = !managed || !summary.canDownloadUpdates || !hasUpdate;
+  download.disabled = !!update?.busy;
+  download.textContent = t(({ verified: '保存更新包', saved: '重新下载并校验' })[update?.state] || '下载并校验');
   $('nav-about').classList.toggle('has-update', hasUpdate);
   $('about-update-dot').hidden = !hasUpdate;
+  if (!update) {
+    $('about-update-state').textContent = $('update-notes').textContent = '';
+    $('install-update').hidden = $('update-progress').hidden = true;
+    return;
+  }
   $('about-update-state').textContent = (update.state === 'installed' ? t('更新安装成功。') : serverMessage(update.message)) || t(update.install_mode === 'store' ? '请通过应用商店检查更新。' : '自动检查将在后台运行。');
   if (summary?.saasDesktopManaged && hasUpdate) $('about-update-state').textContent += ` (${availableVersion})`;
   $('update-automatic').checked = !!update.automatic_download;
-  const store = update.install_mode === 'store' || summary?.saasDesktopManaged;
-  $('update-automatic').closest('label').hidden = store;
-  $('update-automatic').closest('label').nextElementSibling.hidden = store;
-  $('check-updates').disabled = !!update.busy;
   $('install-update').hidden = store || !update.ready; $('install-update').disabled = !!update.busy;
   const total = Number(update.total_bytes || 0);
   $('update-progress').hidden = update.state !== 'downloading';
@@ -544,7 +548,7 @@ async function downloadUpdate() {
     link.download = update.filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-    lastUpdate = { ...update, state: 'saved', busy: false };
+    lastUpdate = { ...update, state: 'saved', busy: false, message: '已请求浏览器保存更新包，请在下载列表中确认。' };
   } catch (_) {
     lastUpdate = { state: 'failed', message: '更新包不可用，请重新检查更新。' };
   } finally { renderAbout(); }
@@ -552,7 +556,11 @@ async function downloadUpdate() {
 async function perform(button, action) {
   if (button.dataset.busy) return; button.dataset.busy = '1'; button.disabled = true; $('error').hidden = true;
   try { await action(); } catch (error) { showError(error); }
-  finally { delete button.dataset.busy; button.disabled = button.id === 'copy-invitation' && (summary?.remoteAccessEnabled === false || !$('remote-access').checked); }
+  finally {
+    delete button.dataset.busy;
+    if (button.id === 'check-updates') renderAbout();
+    else button.disabled = button.id === 'copy-invitation' && (summary?.remoteAccessEnabled === false || !$('remote-access').checked);
+  }
 }
 // 中文注释：绑定界面交互，所有写操作都调用真实管理接口。
 function bindEvents() {
@@ -572,8 +580,7 @@ function bindEvents() {
       lastUpdate = { current_version: summary.version, busy: true, message: '正在检查更新…' };
       renderAbout();
       try { lastUpdate = await localApi('/api/admin/saas/update/check', {}); }
-      catch (error) { lastUpdate = null; $('about-update-state').textContent = ''; throw error; }
-      finally { renderAbout(); }
+      catch (error) { lastUpdate = null; throw error; }
       return;
     }
     if (lastUpdate?.install_mode !== 'store') { await submitUpdate('update_check'); return; }

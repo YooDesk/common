@@ -15,6 +15,7 @@ export async function connectRelay({
   grant,
   getGrant,
   acceptCarrier,
+  resuming = false,
   timeoutMs = 15000,
   signal,
 }) {
@@ -30,10 +31,6 @@ export async function connectRelay({
     address.search
   )
     throw new TypeError('trusted relay WSS origin required');
-  if (getGrant) {
-    grant = await getGrant();
-    deviceBind = { ...deviceBind, token: grant };
-  }
   signal?.throwIfAborted();
   let ws;
   let attemptTimer;
@@ -70,13 +67,13 @@ export async function connectRelay({
       attempts++;
       // A stalled TCP handshake has sent no authentication or business data.
       // Retire only CONNECTING attempts; the original total deadline still applies.
-      if (attempts < 3)
+      if (attempts < (resuming ? 9 : 3))
         attemptTimer = setTimeout(() => {
           if (completed || ws !== current || current.readyState !== WebSocket.CONNECTING) return;
           ws = undefined;
           current.close();
           dial();
-        }, jitterDelay(5000));
+        }, jitterDelay(resuming ? Math.min(2000, 250 * 2 ** (attempts - 1)) : 5000));
       current.addEventListener('error', () => {
         if (ws === current) fail(new Error('relay connection failed'));
       });
@@ -93,6 +90,11 @@ export async function connectRelay({
       }, { once: true });
     };
     async function bind(socket) {
+      if (getGrant) {
+        grant = await getGrant();
+        if (completed || ws !== socket || socket.readyState !== WebSocket.OPEN) return;
+        deviceBind = { ...deviceBind, token: grant };
+      }
       socket.send(JSON.stringify(deviceBind));
       if (acceptCarrier) {
         await Promise.resolve();
